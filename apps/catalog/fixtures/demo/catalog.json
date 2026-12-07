@@ -1,0 +1,200 @@
+{
+  "_comment": "Catalogue de DÉMONSTRATION (repris de boutique-web/src/app/demo/demo-data.ts) : produits, prix et stocks fictifs. Chargé par `python manage.py load_demo_catalog`.",
+  "categories": [
+    {
+      "slug": "textile",
+      "name": "Textile",
+      "description": "Polos, tee-shirts, sweats et vestes aux couleurs de l’INP-HB.",
+      "position": 1
+    },
+    {
+      "slug": "accessoires",
+      "name": "Accessoires",
+      "description": "Casquettes, sacs et gourdes.",
+      "position": 2
+    },
+    {
+      "slug": "bureau-papeterie",
+      "name": "Bureau & papeterie",
+      "description": "Carnets, stylos et mugs.",
+      "position": 3
+    }
+  ],
+  "products": [
+    {
+      "slug": "polo-inp-hb-vert",
+      "reference": "INP-TEX-001",
+      "name": "Polo INP-HB vert",
+      "category": "textile",
+      "price_xof": 12000,
+      "compare_at_price_xof": 15000,
+      "is_featured": true,
+      "short_description": "Polo piqué vert institutionnel, col blanc, finitions orange.",
+      "description": "Le polo emblématique de l’INP-HB : coton piqué respirant, col et boutonnière contrastés, écusson brodé côté cœur.\n\nCoupe droite, adaptée aux cérémonies comme au quotidien sur le campus.",
+      "images": [["polo-vert.png", "Polo vert INP-HB à col blanc"]],
+      "variants": [["S", "Vert", 6], ["M", "Vert", 2], ["L", "Vert", 9], ["XL", "Vert", 0]]
+    },
+    {
+      "slug": "polo-inp-hb-blanc",
+      "reference": "INP-TEX-002",
+      "name": "Polo INP-HB blanc",
+      "category": "textile",
+      "price_xof": 12000,
+      "is_featured": true,
+      "short_description": "Polo blanc à col orange et liserés verts.",
+      "description": "Polo blanc aux couleurs de l’Institut : col orange, liserés verts aux manches et écusson brodé.\n\nCoton piqué, lavage en machine à 30 °C.",
+      "images": [["polo-blanc.png", "Polo blanc INP-HB à col orange"]],
+      "variants": [["S", "Blanc", 5], ["M", "Blanc", 11], ["L", "Blanc", 7], ["XL", "Blanc", 3]]
+    },
+    {
+      "slug": "maillot-inp-hb-vert",
+      "reference": "INP-TEX-003",
+      "name": "Maillot de sport INP-HB",
+      "category": "textile",
+      "price_xof": 9000,
+      "short_description": "Maillot vert en tissu technique pour les compétitions inter-écoles.",
+      "description": "Maillot léger à séchage rapide, floqué INP-HB sur la poitrine. Idéal pour les tournois et les journées sportives.",
+      "images": [["maillot-vert.png", "Maillot de sport vert INP-HB"]],
+      "variants": [["M", "Vert", 14], ["L", "Vert", 10], ["XL", "Vert", 4]]
+    },
+    {
+      "slug": "tee-shirt-inp-hb-blanc",
+      "reference": "INP-TEX-004",
+      "name": "Tee-shirt INP-HB blanc",
+      "category": "textile",
+      "price_xof": 7500,
+      "short_description": "Tee-shirt blanc en coton, logo vert.",
+      "description": "Le basique du campus : coton doux, col rond bord-côte vert, impression INP-HB sur la poitrine.",
+      "images": [["tee-shirt-blanc.png", "Tee-shirt blanc INP-HB"]],
+      "variants": [["S", "Blanc", 8], ["M", "Blanc", 12], ["L", "Blanc", 9]]
+    },
+    {
+      "slug": "sweat-capuche-inp-hb",
+      "reference": "INP-TEX-005",
+      "name": "Sweat à capuche INP-HB",
+      "category": "textile",
+      "price_xof": 18000,
+      "is_featured": true,
+      "short_description": "Sweat molletonné à capuche, disponible en orange et en vert.",
+      "description": "Molleton brossé chaud, poche kangourou, cordons blancs et grand marquage INP-HB.\n\nLe sweat des soirées fraîches de l’harmattan.",
+      "images": [["sweat-orange.png", "Sweat à capuche orange INP-HB"], ["sweat-vert.png", "Sweat à capuche vert INP-HB"]],
+      "variants": [["M", "Orange", 3], ["L", "Orange", 1], ["M", "Vert", 4], ["L", "Vert", 2]]
+    },
+    {
+      "slug": "veste-softshell-inp-hb",
+      "reference": "INP-TEX-006",
+      "name": "Veste softshell INP-HB",
+      "category": "textile",
+      "price_xof": 25000,
+      "is_coming_soon": true,
+      "short_description": "Veste coupe-vent déperlante, arrivée prochaine en boutique.",
+      "description": "Veste softshell noire, doublure polaire, poches zippées. Commandable dès sa réception à la Boutique INP-HB Centre.",
+      "images": [["veste-softshell.png", "Veste softshell noire INP-HB"]],
+      "variants": [["M", "Noir", 0], ["L", "Noir", 0]]
+    },
+    {
+      "slug": "casquette-inp-hb",
+      "reference": "INP-ACC-001",
+      "name": "Casquette INP-HB",
+      "category": "accessoires",
+      "price_xof": 5000,
+      "is_featured": true,
+      "short_description": "Casquette brodée, visière contrastée, taille ajustable.",
+      "description": "Six panneaux en coton sergé, broderie INP-HB en relief, fermeture réglable à l’arrière.",
+      "images": [["casquette-vert.png", "Casquette verte à visière orange"]],
+      "variants": [["", "Vert", 12], ["", "Orange", 2]]
+    },
+    {
+      "slug": "sac-cabas-inp-hb",
+      "reference": "INP-ACC-002",
+      "name": "Sac cabas INP-HB",
+      "category": "accessoires",
+      "price_xof": 4500,
+      "short_description": "Grand sac en toile épaisse, anses renforcées.",
+      "description": "Le cabas pour les cours, le marché ou la bibliothèque : toile robuste, impression écusson et INP-HB.",
+      "images": [["sac-vert.png", "Sac cabas vert INP-HB"], ["sac-orange.png", "Sac cabas orange INP-HB"]],
+      "variants": [["", "Vert", 18], ["", "Orange", 9]]
+    },
+    {
+      "slug": "gourde-isotherme-inp-hb",
+      "reference": "INP-ACC-003",
+      "name": "Gourde isotherme 500 ml",
+      "category": "accessoires",
+      "price_xof": 9000,
+      "compare_at_price_xof": 11000,
+      "short_description": "Inox double paroi : 12 h au frais, 6 h au chaud.",
+      "description": "Gourde en acier inoxydable, bouchon étanche, gravure INP-HB verticale. Sans BPA.",
+      "images": [["gourde-vert.png", "Gourde verte INP-HB"], ["gourde-orange.png", "Gourde orange INP-HB"]],
+      "variants": [["", "Vert", 6], ["", "Orange", 5]]
+    },
+    {
+      "slug": "mug-inp-hb",
+      "reference": "INP-BUR-001",
+      "name": "Mug INP-HB",
+      "category": "bureau-papeterie",
+      "price_xof": 4000,
+      "short_description": "Mug céramique blanc 330 ml, anse orange.",
+      "description": "Mug en céramique émaillée, passe au lave-vaisselle. Écusson vert INP-HB.",
+      "images": [["mug.png", "Mug blanc INP-HB à anse orange"]],
+      "variants": [["", "", 24]]
+    },
+    {
+      "slug": "carnet-a5-inp-hb",
+      "reference": "INP-BUR-002",
+      "name": "Carnet A5 FORMER – INNOVER – PRODUIRE",
+      "category": "bureau-papeterie",
+      "price_xof": 3500,
+      "is_featured": true,
+      "short_description": "Carnet ligné 160 pages, couverture rigide verte.",
+      "description": "Couverture rigide, dos orange, élastique de fermeture et devise de l’Institut sur la couverture.",
+      "images": [["carnet.png", "Carnet A5 vert INP-HB"]],
+      "variants": [["", "", 40]]
+    },
+    {
+      "slug": "stylo-metal-inp-hb",
+      "reference": "INP-BUR-003",
+      "name": "Stylo métal gravé",
+      "category": "bureau-papeterie",
+      "price_xof": 2500,
+      "short_description": "Stylo bille en métal, gravure orange.",
+      "description": "Corps métal laqué noir, encre bleue, gravure INP-HB. Livré dans un étui.",
+      "images": [["stylo.png", "Stylo métal noir gravé INP-HB"]],
+      "variants": [["", "", 0]]
+    }
+  ],
+  "boxes": [
+    {
+      "code": "BOX-CENTRE-01",
+      "label": "Box Hall Centre",
+      "site": "Centre",
+      "location_details": "Hall principal, face à l’accueil",
+      "is_active": true,
+      "products": ["polo-inp-hb-vert", "sweat-capuche-inp-hb", "carnet-a5-inp-hb"]
+    },
+    {
+      "code": "BOX-ESA-01",
+      "label": "Box ESA",
+      "site": "ESA",
+      "location_details": "Entrée de l’École Supérieure d’Agronomie",
+      "is_active": true,
+      "products": ["polo-inp-hb-vert", "casquette-inp-hb", "gourde-isotherme-inp-hb"]
+    },
+    {
+      "code": "BOX-ESTP-01",
+      "label": "Box ESTP",
+      "site": "ESTP",
+      "location_details": "Bibliothèque de l’ESTP",
+      "is_active": true,
+      "products": ["sac-cabas-inp-hb", "mug-inp-hb"]
+    },
+    {
+      "code": "BOX-SUD-01",
+      "label": "Box Résidence Sud",
+      "site": "Sud",
+      "location_details": "Foyer de la résidence Sud",
+      "is_active": false,
+      "notes": "Vitrine en maintenance (démonstration).",
+      "products": ["tee-shirt-inp-hb-blanc"]
+    }
+  ]
+}
