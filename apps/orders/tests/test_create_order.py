@@ -132,7 +132,6 @@ def test_T06_commande_invitee_valide(client, polo):
         None,
     )
     assert list(OrderStatusHistory.objects.values_list("from_status", "to_status")) == [("", "pending")]
-    assert TrackingEvent.objects.filter(event_type="order_created", order=order).count() == 1
 
 
 # --- T05 : prix falsifié ---------------------------------------------------------------------------
@@ -171,7 +170,6 @@ def test_T07_stock_insuffisant_rien_n_est_cree(client):
     ]
     assert (stock(low), stock(other)) == (2, 1)
     assert not Order.objects.exists() and not StockMovement.objects.exists()
-    assert not TrackingEvent.objects.filter(event_type="order_created").exists()
 
 
 # --- T08 / T24 : attribution par ligne ------------------------------------------------------------------
@@ -184,17 +182,6 @@ def test_T24_parcours_complet_scan_panier_commande_par_box(api_client, polo):
     for qr, quantity in ((centre, 2), (esa, 1)):
         client = Client(api_client, platform="android")
         assert client.scan(qr).status_code == 200
-        client.api.post(
-            "/api/v1/tracking/events/",
-            {
-                "event_type": "add_to_cart",
-                "product_id": polo.pk,
-                "variant_id": m.pk,
-                "source_qr_code": qr.code,
-            },
-            format="json",
-            **client.headers(),
-        )
         data = client.order(
             payload([{"variant_id": m.pk, "quantity": quantity, "source_qr_code": qr.code}])
         ).json()
@@ -205,7 +192,6 @@ def test_T24_parcours_complet_scan_panier_commande_par_box(api_client, polo):
         item = Order.objects.get(items__source_qr=qr).items.get()
         assert (item.source_qr, item.source_box, item.source_product) == (qr, qr.box, polo)
         assert Order.objects.get(items__source_qr=qr).source_box == qr.box
-        assert TrackingEvent.objects.filter(event_type="order_created", qr=qr, box=qr.box).count() == 1
     assert stock(m) == 7
 
 

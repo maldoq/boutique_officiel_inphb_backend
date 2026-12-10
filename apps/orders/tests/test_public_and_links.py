@@ -3,14 +3,11 @@
 import pytest
 from django.db import transaction
 
-from apps.boxes.tests.factories import QRCodeFactory
 from apps.catalog.tests.factories import VariantFactory
 from apps.inventory.choices import StockReason
 from apps.inventory.services import apply_movement
 from apps.orders.models import PickupPoint
 from apps.orders.tests.factories import OrderFactory, PickupPointFactory, make_order
-from apps.tracking.models import TrackingEvent
-from apps.tracking.services import record_order_created
 
 pytestmark = pytest.mark.django_db
 
@@ -53,34 +50,6 @@ def test_mouvement_de_stock_lie_a_la_commande():
         movement = apply_movement(variant=variant, delta=-2, reason=StockReason.ORDER_RESERVED, order=order)
     assert movement.order == order
     assert list(order.stock_movements.all()) == [movement]
-
-
-def test_evenements_order_created_par_qr_source():
-    centre = QRCodeFactory(box__code="BOX-CENTRE-01")
-    esa = QRCodeFactory(box__code="BOX-ESA-01", product=centre.product)
-    variant = VariantFactory(product=centre.product, size="M")
-    other = VariantFactory(product=centre.product, size="L")
-    order = make_order(
-        [(variant, 1, centre), (other, 1, centre), (variant, 2, esa), (other, 1, None)], channel="android"
-    )
-
-    events = record_order_created(order)
-
-    assert len(events) == 3  # un par QR distinct + un sans source
-    stored = TrackingEvent.objects.filter(event_type="order_created", order=order)
-    assert {(e.qr_id, e.box_id) for e in stored} == {
-        (centre.pk, centre.box_id),
-        (esa.pk, esa.box_id),
-        (None, None),
-    }
-    assert {e.channel for e in stored} == {"android"} and {e.visitor_id for e in stored} == {order.visitor_id}
-    assert list(order.tracking_events.all()) != []
-
-
-def test_order_created_sans_ligne_attribuee():
-    order = make_order([(VariantFactory(), 1, None)])
-    events = record_order_created(order)
-    assert len(events) == 1 and events[0].qr_id is None and events[0].order == order
 
 
 # --- Django Admin --------------------------------------------------------------------------------

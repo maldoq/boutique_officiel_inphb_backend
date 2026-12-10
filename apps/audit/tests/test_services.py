@@ -19,7 +19,7 @@ def site():
 
 @pytest.mark.django_db
 def test_log_action_entree_complete(make_staff, site):
-    agent = make_staff("RESPONSABLE_BOUTIQUE", email="resp@exemple.ci")
+    agent = make_staff("ADMIN_GENERAL", email="resp@exemple.ci")
     request = RequestFactory().post("/api/v1/admin/settings/", REMOTE_ADDR="192.168.1.20")
 
     entry = log_action(
@@ -151,7 +151,7 @@ def test_indicateur_booleen_jamais_masque():
 @pytest.mark.django_db
 def test_conversion_des_valeurs_en_json(make_staff):
     user = make_staff(email="a@exemple.ci")
-    group = Group.objects.create(name="MARKETING")
+    group = Group.objects.create(name="ADMIN_GENERAL")
     user.groups.add(group)
     moment = datetime.datetime(2026, 10, 24, 10, 15, 3, tzinfo=datetime.UTC)
     identifier = uuid.UUID("9b2f6c1e-1111-4222-8333-444455556666")
@@ -161,7 +161,7 @@ def test_conversion_des_valeurs_en_json(make_staff):
     assert to_audit_value(datetime.date(2026, 10, 24)) == "2026-10-24"
     assert to_audit_value(identifier) == "9b2f6c1e-1111-4222-8333-444455556666"
     assert to_audit_value(user) == {"id": user.pk, "repr": "a@exemple.ci"}
-    assert to_audit_value(user.groups) == [{"id": group.pk, "repr": "MARKETING"}]
+    assert to_audit_value(user.groups) == [{"id": group.pk, "repr": "ADMIN_GENERAL"}]
     assert to_audit_value({"b", "a"}) == ["a", "b"]
     assert to_audit_value(("x", 1)) == ["x", 1]
 

@@ -2,7 +2,7 @@ from django.db.models import Q
 from django_filters import rest_framework as filters
 
 from apps.core.choices import Channel
-from apps.tracking.filters import EventFilterForm
+from apps.core.filters import DateRangeForm
 
 from .choices import FulfillmentMethod, OrderStatus, PaymentMethod, PaymentStatus
 from .models import Order
@@ -25,7 +25,7 @@ class AdminOrderFilter(filters.FilterSet):
     class Meta:
         model = Order
         fields = []
-        form = EventFilterForm  # même contrôle « date de fin ≥ début »
+        form = DateRangeForm  # même contrôle « date de fin ≥ début »
 
     def filter_box(self, queryset, name, value):
         return queryset.filter(items__source_box_id=value).distinct()

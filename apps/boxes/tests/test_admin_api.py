@@ -26,6 +26,7 @@ QR_KEYS = {
     "public_url",
     "image_png_url",
     "image_svg_url",
+    "kind",
     "box",
     "product",
     "note",
@@ -41,7 +42,7 @@ QR_KEYS = {
 
 @pytest.fixture
 def marketing(admin_api_client):
-    return admin_api_client("MARKETING")
+    return admin_api_client("ADMIN_GENERAL")
 
 
 def error(response):
@@ -126,6 +127,38 @@ def test_boxes_creation_liste_et_modification(marketing):
         ).status_code
         == 400
     )
+
+
+def test_chaque_box_recoit_son_qr(marketing, api_client):
+    created = marketing.post(
+        f"{ADMIN}/boxes/", {"code": "BOX-ESA-01", "label": "Box ESA", "site": "ESA"}, format="json"
+    ).json()
+    assert created["active_qr_count"] == 0 and created["products"] == []  # pas un article exposé
+    (own,) = marketing.get(f"{ADMIN}/boxes/{created['id']}/qr-codes/").json()
+    assert own["kind"] == "box" and own["product"] is None and own["is_active"]
+    png = api_client.get(path_of(own["image_png_url"]) + "&caption=1")
+    assert png.status_code == 200
+    assert png["Content-Disposition"] == 'attachment; filename="QR-BOX-ESA-01-boutique.png"'
+    assert scan(api_client, QRCode.objects.get()).json()["redirect_path"] == "/boutique"
+    assert marketing.get(f"{ADMIN}/boxes/{created['id']}/").json()["scans_count"] == 1
+    # Un seul QR actif par box ; il se remplace mais ne se réaffecte pas.
+    again = marketing.post(f"{ADMIN}/qr-codes/", {"box_id": created["id"]}, format="json")
+    assert again.status_code == 409 and error(again)["code"] == "qr_conflict"
+    product = ProductFactory()
+    moved = marketing.post(
+        f"{ADMIN}/qr-codes/{own['id']}/reassign/", {"product_id": product.pk}, format="json"
+    )
+    assert moved.status_code == 409
+    new = marketing.post(f"{ADMIN}/qr-codes/{own['id']}/regenerate/").json()
+    assert new["kind"] == "box" and new["code"] != own["code"]
+
+
+def test_box_jamais_scannee_supprimable_avec_son_qr(marketing):
+    created = marketing.post(
+        f"{ADMIN}/boxes/", {"code": "BOX-ESA-01", "label": "Box ESA", "site": "ESA"}, format="json"
+    ).json()
+    assert marketing.delete(f"{ADMIN}/boxes/{created['id']}/").status_code == 204
+    assert not QRCode.objects.exists()
 
 
 def test_suppression_de_box(marketing, api_client):

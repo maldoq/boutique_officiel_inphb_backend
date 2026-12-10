@@ -113,3 +113,9 @@ def test_impression_refusee_sans_domaine_public_https():
 def test_impression_autorisee_en_developpement():
     content, content_type = qr_images.render(QRCodeFactory(), fmt="png")
     assert content_type == "image/png" and content
+
+
+def test_qr_de_box_lisible_et_legende():
+    qr = QRCodeFactory(product=None, box__code="BOX-CENTRE-01")
+    assert decode_png(qr_images.render_png(qr, caption=True)) == qr.public_url
+    assert qr_images.caption_lines(qr)[0] == "Scannez pour ouvrir la boutique"

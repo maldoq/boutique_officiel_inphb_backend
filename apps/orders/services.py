@@ -27,7 +27,7 @@ from apps.core.models import SiteSettings
 from apps.core.phone import InvalidPhoneNumber, normalize_phone
 from apps.inventory.choices import StockReason
 from apps.inventory.services import apply_movement
-from apps.tracking.services import find_attribution, record_order_created
+from apps.tracking.services import find_attribution
 
 from . import delivery
 from .choices import FulfillmentMethod, OrderStatus, PaymentStatus
@@ -388,7 +388,6 @@ def _create(*, payload, channel, visitor_id, idempotency_key, fingerprint, custo
                 order=order, address=payload["delivery"], zone=zone, fee_xof=delivery_fee
             )
         OrderStatusHistory.objects.create(order=order, from_status="", to_status=order.status)
-        record_order_created(order)
         transaction.on_commit(lambda: order_created.send(sender=Order, order=order))
     return OrderResult(order=order, created=True, warnings=warnings)
 

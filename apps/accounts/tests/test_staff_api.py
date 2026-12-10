@@ -28,9 +28,7 @@ def new_agent(admin, **extra):
     return admin.post(URL, body, format="json")
 
 
-@pytest.mark.parametrize(
-    "role", ["RESPONSABLE_BOUTIQUE", "GESTIONNAIRE_COMMANDES", "MARKETING", "STATS_AUDIT", "LIVREUR"]
-)
+@pytest.mark.parametrize("role", ["GESTIONNAIRE_CATALOGUE", "GESTIONNAIRE_COMMANDES", "LIVREUR"])
 def test_reserve_a_la_gestion_du_personnel(admin_api_client, role):
     assert admin_api_client(role).get(URL).status_code == 403
 
@@ -62,20 +60,20 @@ def test_email_unique_et_roles_valides(admin):
 
 
 def test_liste_exclut_les_livreurs(admin, make_staff):
-    make_staff("MARKETING", email="marketing@exemple.ci")
+    make_staff("GESTIONNAIRE_CATALOGUE", email="catalogue@exemple.ci")
     make_staff("LIVREUR", email="livreur@exemple.ci")
     emails = {row["email"] for row in admin.get(URL).json()}
-    assert "marketing@exemple.ci" in emails
+    assert "catalogue@exemple.ci" in emails
     assert "livreur@exemple.ci" not in emails
     roles = {row["code"] for row in admin.get(f"{URL}roles/").json()}
-    assert "LIVREUR" not in roles and "ADMIN_GENERAL" in roles
+    assert roles == {"ADMIN_GENERAL", "GESTIONNAIRE_CATALOGUE", "GESTIONNAIRE_COMMANDES"}
 
 
 def test_changer_roles_et_desactiver_ferme_les_sessions(admin, make_staff):
-    agent = make_staff("MARKETING", email="marketing@exemple.ci")
-    response = admin.patch(f"{URL}{agent.pk}/", {"roles": ["STATS_AUDIT"]}, format="json")
+    agent = make_staff("GESTIONNAIRE_COMMANDES", email="agent@exemple.ci")
+    response = admin.patch(f"{URL}{agent.pk}/", {"roles": ["GESTIONNAIRE_CATALOGUE"]}, format="json")
     assert response.status_code == 200
-    assert response.json()["roles"] == ["STATS_AUDIT"]
+    assert response.json()["roles"] == ["GESTIONNAIRE_CATALOGUE"]
     response = admin.patch(f"{URL}{agent.pk}/", {"is_active": False}, format="json")
     assert response.json()["is_active"] is False
     log = AuditLog.objects.filter(action="staff.update").latest("created_at")
@@ -86,7 +84,7 @@ def test_pas_d_auto_desactivation_ni_perte_de_droits(admin):
     me = admin.user.pk
     response = admin.patch(f"{URL}{me}/", {"is_active": False}, format="json")
     assert response.status_code == 403
-    response = admin.patch(f"{URL}{me}/", {"roles": ["MARKETING"]}, format="json")
+    response = admin.patch(f"{URL}{me}/", {"roles": ["GESTIONNAIRE_CATALOGUE"]}, format="json")
     assert response.status_code == 403
 
 
@@ -99,7 +97,7 @@ def test_il_reste_un_gestionnaire_du_personnel(admin, make_staff):
 
     me = User.objects.get(pk=admin.user.pk)
     with pytest.raises(LastManager):
-        update_staff(target=me, data={"roles": ["MARKETING"]}, actor=other)
+        update_staff(target=me, data={"roles": ["GESTIONNAIRE_CATALOGUE"]}, actor=other)
 
 
 def test_superutilisateur_protege(admin):
@@ -110,7 +108,7 @@ def test_superutilisateur_protege(admin):
 
 
 def test_reset_password(admin, make_staff, api_client):
-    agent = make_staff("MARKETING", email="marketing@exemple.ci")
+    agent = make_staff("ADMIN_GENERAL", email="marketing@exemple.ci")
     response = admin.post(f"{URL}{agent.pk}/reset-password/")
     assert response.status_code == 200
     password = response.json()["temporary_password"]

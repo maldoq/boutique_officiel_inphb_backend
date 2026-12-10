@@ -1,4 +1,3 @@
-
 import os
 
 from django.contrib.auth import get_user_model
@@ -17,21 +16,12 @@ class Command(BaseCommand):
         email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "")
 
         if not username or not password:
-            raise CommandError(
-                "DJANGO_SUPERUSER_USERNAME and "
-                "DJANGO_SUPERUSER_PASSWORD are required."
-            )
+            raise CommandError("DJANGO_SUPERUSER_USERNAME and DJANGO_SUPERUSER_PASSWORD are required.")
 
-        user = User.objects.filter(
-            **{username_field: username}
-        ).first()
+        user = User.objects.filter(**{username_field: username}).first()
 
         if user:
-            self.stdout.write(
-                self.style.WARNING(
-                    "Default administrator already exists."
-                )
-            )
+            self.stdout.write(self.style.WARNING("Default administrator already exists."))
             return
 
         user = User(**{username_field: username})
@@ -44,6 +34,4 @@ class Command(BaseCommand):
         user.set_password(password)
         user.save()
 
-        self.stdout.write(
-            self.style.SUCCESS("Default administrator created.")
-        )
+        self.stdout.write(self.style.SUCCESS("Default administrator created."))

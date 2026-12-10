@@ -50,12 +50,15 @@ def ensure_printable(qr: QRCode) -> None:
 
 
 def caption_lines(qr: QRCode) -> list[str]:
+    if qr.is_box_qr:
+        return ["Scannez pour ouvrir la boutique", f"{qr.box.code} · Code {qr.code}"]
     return [qr.product.name, f"{qr.box.code} · Code {qr.code}"]
 
 
 def filename(qr: QRCode, fmt: str) -> str:
     """QR-BOX-CENTRE-01-polo-inp-hb-vert.png (ASCII uniquement)."""
-    return f"QR-{qr.box.code}-{slugify(qr.product.slug)[:60]}.{fmt}"
+    target = "boutique" if qr.is_box_qr else slugify(qr.product.slug)[:60]
+    return f"QR-{qr.box.code}-{target}.{fmt}"
 
 
 # Polices complètes (accents, tirets typographiques) : réglage, DejaVu (Linux/Docker), Arial (Windows/macOS).

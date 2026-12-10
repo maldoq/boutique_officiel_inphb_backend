@@ -36,11 +36,12 @@ def test_chargement_complet_et_relancable(capsys):
     # Le polo vert est dans deux boxes, avec deux QR distincts ; la box Sud est inactive.
     assert QRCode.objects.filter(product=polo, is_active=True).count() == 2
     assert not Box.objects.get(code="BOX-SUD-01").is_active
-    assert QRCode.objects.filter(is_active=True).count() == 8
+    assert QRCode.objects.filter(is_active=True, product__isnull=False).count() == 8
     assert "12 produits" in capsys.readouterr().out
+    assert QRCode.objects.filter(product=None).count() == Box.objects.count()  # un QR par box
 
     call_command("load_demo_catalog")
-    assert Product.objects.count() == 12 and QRCode.objects.count() == 9
+    assert Product.objects.count() == 12 and QRCode.objects.filter(product__isnull=False).count() == 9
 
 
 def test_simulation_n_enregistre_rien():

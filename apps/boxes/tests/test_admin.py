@@ -41,7 +41,7 @@ def test_creation_de_box_et_de_qr_auditee(staff_client):
         "/django-admin/boxes/qrcode/add/", {"box": box.pk, "product": product.pk, "note": "Étagère haute"}
     )
     assert response.status_code == 302
-    qr = QRCode.objects.get()
+    qr = QRCode.objects.get(product=product)
     assert len(qr.code) == 10 and qr.is_active
     assert {e.action for e in AuditLog.objects.all()} >= {"box.create", "qr.create"}
 

@@ -7,7 +7,7 @@ urlpatterns = [
     path("", include("apps.catalog.urls.admin")),
     path("", include("apps.inventory.urls.admin")),
     path("", include("apps.boxes.urls.admin")),
-    path("", include("apps.tracking.urls.admin")),
+    path("", include("apps.audit.urls")),
     path("", include("apps.orders.urls.admin")),
     path("", include("apps.analytics.urls.admin")),
     path("", include("apps.customers.urls_admin")),

@@ -46,6 +46,7 @@ def create_box(*, data: dict, user, request=None, instance: Box | None = None) -
         changes={name: [None, getattr(box, name)] for name in ("code", "label", "site", "is_active")},
         request=request,
     )
+    _issue_qr(QRCode(), box=box, product=None, user=user, request=request)
     return box
 
 
@@ -72,42 +73,49 @@ def set_box_active(*, box: Box, active: bool, user, request=None) -> Box:
 
 @transaction.atomic
 def delete_box(*, box: Box, user, request=None) -> None:
-    """Seule une box vierge (aucun QR, aucun scan) se supprime ; sinon on la désactive."""
-    if box.qr_codes.exists() or box.tracking_events.exists():
+    """Seule une box vierge (aucun article, aucun scan) se supprime ; sinon on la désactive."""
+    if box.qr_codes.filter(product__isnull=False).exists() or box.tracking_events.exists():
         raise ConflictError(
             "Cette box a des QR codes ou des scans : désactivez-la plutôt.", code="resource_in_use"
         )
     log_action(actor=user, action="box.delete", obj=box, request=request)
+    box.qr_codes.all().delete()  # le QR de la box, jamais scanné
     box.delete()
 
 
 # --- QR codes ------------------------------------------------------------------------
 
 
-def _check_destination(box: Box, product: Product) -> None:
+def _check_destination(box: Box, product: Product | None) -> None:
     """Pas de QR « mort » : la box et le produit doivent être actifs et le produit visible au public."""
     errors = {}
     if not box.is_active:
         errors["box_id"] = ["Cette box est inactive."]
-    if not visible_products().filter(pk=product.pk).exists():
+    if product is not None and not visible_products().filter(pk=product.pk).exists():
         errors["product_id"] = ["Ce produit n'est pas visible au public (inactif ou catégorie masquée)."]
     if errors:
         raise ValidationError(errors)
 
 
-def _check_free(box: Box, product: Product, *, exclude: QRCode | None = None) -> None:
+def _conflict_message(product: Product | None) -> str:
+    if product is None:
+        return "Cette box a déjà son QR actif."
+    return "Un QR actif existe déjà pour ce produit dans cette box."
+
+
+def _check_free(box: Box, product: Product | None, *, exclude: QRCode | None = None) -> None:
     others = QRCode.objects.filter(box=box, product=product, is_active=True)
     if exclude is not None:
         others = others.exclude(pk=exclude.pk)
     if others.exists():
         raise QrConflict(
-            "Un QR actif existe déjà pour ce produit dans cette box.",
+            _conflict_message(product),
             details={"qr_code": others.values_list("code", flat=True).first()},
         )
 
 
 def check_assignment(
-    box: Box, product: Product, *, exclude: QRCode | None = None, active: bool = True
+    box: Box, product: Product | None, *, exclude: QRCode | None = None, active: bool = True
 ) -> None:
     """Vérification préalable d'une destination (formulaires) : mêmes règles que les services."""
     if active:
@@ -121,7 +129,7 @@ def _save_unique(qr: QRCode) -> None:
         with transaction.atomic():
             qr.save()
     except IntegrityError as exc:
-        raise QrConflict("Un QR actif existe déjà pour ce produit dans cette box.") from exc
+        raise QrConflict(_conflict_message(qr.product)) from exc
 
 
 def _locked(qr: QRCode) -> QRCode:
@@ -130,12 +138,24 @@ def _locked(qr: QRCode) -> QRCode:
 
 @transaction.atomic
 def create_qr(
-    *, box: Box, product: Product, user, note: str = "", request=None, instance: QRCode | None = None
+    *,
+    box: Box,
+    product: Product | None = None,
+    user,
+    note: str = "",
+    request=None,
+    instance: QRCode | None = None,
 ) -> QRCode:
-    """Nouveau QR actif pour un couple box–produit (un produit dans deux boxes = deux QR, R05)."""
+    """Nouveau QR actif pour un couple box–produit (un produit dans deux boxes = deux QR, R05).
+
+    Sans produit : le QR de la box elle-même, qui ouvre la boutique.
+    """
     _check_destination(box, product)
     _check_free(box, product)
-    qr = instance or QRCode()
+    return _issue_qr(instance or QRCode(), box=box, product=product, user=user, note=note, request=request)
+
+
+def _issue_qr(qr: QRCode, *, box: Box, product: Product | None, user, note: str = "", request=None) -> QRCode:
     qr.box, qr.product, qr.note, qr.created_by = box, product, (note or "")[:255], user
     qr.code = unique_code(QRCode, "code", settings.QR_CODE_LENGTH)
     qr.is_active, qr.activated_at, qr.deactivated_at = True, timezone.now(), None
@@ -144,7 +164,7 @@ def create_qr(
         actor=user,
         action="qr.create",
         obj=qr,
-        changes={"code": [None, qr.code], "box": [None, box], "product": [None, product]},
+        changes={"code": [None, qr.code], "box": [None, box], "product": [None, qr.target_name]},
         request=request,
     )
     return qr
@@ -227,6 +247,8 @@ def reassign_qr(
 ) -> QRCode:
     """Même code imprimé, nouvelle destination. Les scans passés gardent leur box et leur produit."""
     qr = _locked(qr)
+    if qr.is_box_qr:
+        raise ConflictError("Le QR d'une box ne se réaffecte pas : régénérez-le.", code="qr_not_reassignable")
     target_box, target_product = box or qr.box, product or qr.product
     if (target_box.pk, target_product.pk) == (qr.box_id, qr.product_id):
         raise ValidationError({"non_field_errors": ["Indiquez une nouvelle box ou un nouveau produit."]})

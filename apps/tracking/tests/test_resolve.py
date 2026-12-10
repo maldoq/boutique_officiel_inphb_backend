@@ -13,6 +13,7 @@ from apps.catalog.models import Category, Product
 from apps.catalog.tests.factories import CategoryFactory, ProductFactory
 from apps.core.throttles import QrResolveIpThrottle, QrResolveThrottle
 from apps.tracking.models import TrackingEvent, TrackingEventImmutableError
+from apps.tracking.services import find_attribution
 
 pytestmark = pytest.mark.django_db
 
@@ -62,7 +63,7 @@ def test_reponse_conforme_au_contrat(api_client):
 
 
 def test_T23_meme_produit_deux_boxes_bonne_attribution(api_client, make_staff):
-    agent = make_staff("MARKETING")
+    agent = make_staff("ADMIN_GENERAL")
     product = ProductFactory(name="Polo INP-HB Vert")
     centre = boxes.create_qr(box=BoxFactory(code="BOX-CENTRE-01"), product=product, user=agent)
     esa = boxes.create_qr(box=BoxFactory(code="BOX-ESA-01"), product=product, user=agent)
@@ -95,7 +96,7 @@ def test_code_inconnu_ou_impossible_404(api_client, code):
 )
 def test_qr_inactif_410(api_client, make_staff, disable):
     qr = QRCodeFactory(product__category=CategoryFactory())
-    disable(qr, make_staff("MARKETING"))
+    disable(qr, make_staff("ADMIN_GENERAL"))
     response = resolve(api_client, qr.code)
     assert response.status_code == 410
     assert response.json() == {
@@ -110,7 +111,7 @@ def test_qr_inactif_410(api_client, make_staff, disable):
 
 def test_ancien_code_ne_revele_pas_le_nouveau(api_client, make_staff):
     qr = QRCodeFactory()
-    new = boxes.regenerate_qr(qr=qr, user=make_staff("MARKETING"))
+    new = boxes.regenerate_qr(qr=qr, user=make_staff("ADMIN_GENERAL"))
     assert new.code not in resolve(api_client, qr.code).content.decode()
     assert resolve(api_client, new.code).status_code == 200
 
@@ -121,7 +122,7 @@ def test_produit_bientot_disponible_resolu(api_client):
 
 
 def test_box_reactivee_qr_de_nouveau_valide(api_client, make_staff):
-    agent = make_staff("MARKETING")
+    agent = make_staff("ADMIN_GENERAL")
     qr = QRCodeFactory()
     boxes.set_box_active(box=qr.box, active=False, user=agent)
     assert resolve(api_client, qr.code).status_code == 410
@@ -206,7 +207,7 @@ def test_evenement_inalterable_mais_purgeable():
 def test_reaffectation_ne_modifie_pas_l_historique(api_client, make_staff):
     qr = QRCodeFactory(box__code="BOX-CENTRE-01")
     resolve(api_client, qr.code)
-    boxes.reassign_qr(qr=qr, box=BoxFactory(code="BOX-ESA-01"), user=make_staff("MARKETING"))
+    boxes.reassign_qr(qr=qr, box=BoxFactory(code="BOX-ESA-01"), user=make_staff("ADMIN_GENERAL"))
     assert TrackingEvent.objects.get().box.code == "BOX-CENTRE-01"
     assert resolve(api_client, qr.code, visitor=str(uuid.uuid4())).json()["box"]["code"] == "BOX-ESA-01"
 
@@ -234,3 +235,56 @@ def test_nouveaux_visiteurs_sans_identifiant_ne_partagent_pas_un_compteur(api_cl
     qr = QRCodeFactory()
     statuses = [resolve(api_client, qr.code, visitor=None).status_code for _ in range(10)]
     assert statuses == [200] * 10  # 10 premiers scans d'étudiants différents sur le Wi-Fi du campus
+
+
+# --- QR de la box -------------------------------------------------------------------------------
+
+
+def test_qr_de_la_box_ouvre_la_boutique_et_compte_le_scan(api_client):
+    qr = QRCodeFactory(product=None, box__code="BOX-CENTRE-01")
+    response = resolve(api_client, qr.code)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["product"] is None and body["redirect_path"] == "/boutique"
+    assert body["attribution"]["source_product_id"] is None
+    event = TrackingEvent.objects.get()
+    assert (event.qr, event.box, event.product) == (qr, qr.box, None)
+
+
+# --- Attribution des commandes ------------------------------------------------------------------
+
+
+def attribution(qr, product, visitor=VISITOR):
+    return find_attribution(source_qr_code=qr.code, product=product, visitor_id=uuid.UUID(visitor))
+
+
+def test_attribution_seulement_apres_un_scan_du_visiteur(api_client):
+    qr = QRCodeFactory()
+    assert attribution(qr, qr.product) is None  # code imprimé, donc public : pas une preuve
+    resolve(api_client, qr.code, visitor=str(uuid.uuid4()))
+    assert attribution(qr, qr.product) is None  # un autre visiteur a scanné
+    resolve(api_client, qr.code)
+    assert attribution(qr, qr.product).box == qr.box
+    assert attribution(qr, ProductFactory()) is None  # autre article que celui du QR
+
+
+def test_attribution_du_qr_de_box_vaut_pour_tout_article(api_client):
+    qr = QRCodeFactory(product=None)
+    product = ProductFactory()
+    assert attribution(qr, product) is None
+    resolve(api_client, qr.code)
+    assert attribution(qr, product).box == qr.box
+
+
+def test_attribution_expire_et_garde_la_box_du_scan(api_client, make_staff):
+    qr = QRCodeFactory(box__code="BOX-CENTRE-01")
+    start = timezone.now()
+    with freeze_time(start):
+        resolve(api_client, qr.code)
+    agent = make_staff("ADMIN_GENERAL")
+    boxes.reassign_qr(qr=qr, box=BoxFactory(code="BOX-ESA-01"), user=agent)
+    boxes.deactivate_qr(qr=qr, user=agent)
+    with freeze_time(start + timedelta(days=6)):
+        assert attribution(qr, qr.product).box.code == "BOX-CENTRE-01"
+    with freeze_time(start + timedelta(days=8)):
+        assert attribution(qr, qr.product) is None

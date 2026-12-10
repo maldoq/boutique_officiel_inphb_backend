@@ -1,6 +1,9 @@
 """La matrice des rôles doit correspondre exactement au tableau C.6 de la spécification."""
 
+import importlib
+
 import pytest
+from django.apps import apps as django_apps
 from django.contrib.auth.models import AnonymousUser, Group
 from django.core.management import call_command
 
@@ -15,40 +18,35 @@ from apps.accounts.capabilities import (
 
 ROLE_COLUMNS = [
     "ADMIN_GENERAL",
-    "RESPONSABLE_BOUTIQUE",
     "GESTIONNAIRE_CATALOGUE",
     "GESTIONNAIRE_COMMANDES",
-    "MARKETING",
-    "STATS_AUDIT",
     "LIVREUR",
 ]
 
-# Recopie indépendante du tableau C.6 (une ligne par capacité, une colonne par rôle).
+# Recopie indépendante du tableau C.6 après la fusion des rôles (Responsable boutique, Marketing et
+# Statistiques et audit → Administrateur général) : une ligne par capacité, une colonne par rôle.
 C6_MATRIX = {
-    "catalog.view": "1111110",
-    "catalog.manage": "1110000",
-    "stock.view": "1111010",
-    "stock.manage": "1110000",
-    "orders.view": "1101010",
-    "orders.manage": "1101000",
-    "pickup.manage": "1100000",
-    "boxes.view": "1100110",
-    "boxes.manage": "1100100",
-    "tracking.view": "1100110",
-    "analytics.view": "1100110",
-    "analytics.export": "1100110",
-    "promotions.manage": "1100100",
-    "content.manage": "1100100",
-    "payments.view": "1101010",
-    "users.manage": "1000000",
-    "audit.view": "1100010",
-    "settings.manage": "1100000",
-    # Livraisons (extension du tableau C.6) : suivi, gestion, espace livreur.
-    "delivery.view": "1101010",
-    "delivery.manage": "1101000",
-    # Avis clients : modération et réponses.
-    "reviews.manage": "1100100",
-    "courier.panel": "0000001",
+    "catalog.view": "1110",
+    "catalog.manage": "1100",
+    "stock.view": "1110",
+    "stock.manage": "1100",
+    "orders.view": "1010",
+    "orders.manage": "1010",
+    "pickup.manage": "1000",
+    "boxes.view": "1000",
+    "boxes.manage": "1000",
+    "analytics.view": "1000",
+    "analytics.export": "1000",
+    "promotions.manage": "1000",
+    "content.manage": "1000",
+    "payments.view": "1010",
+    "users.manage": "1000",
+    "audit.view": "1000",
+    "settings.manage": "1000",
+    "delivery.view": "1010",
+    "delivery.manage": "1010",
+    "reviews.manage": "1000",
+    "courier.panel": "0001",
 }
 
 
@@ -62,11 +60,11 @@ def test_matrice_identique_au_tableau_c6():
 
 @pytest.mark.django_db
 def test_union_des_roles(make_staff):
-    user = make_staff("GESTIONNAIRE_CATALOGUE", "MARKETING")
-    assert user_roles(user) == ["GESTIONNAIRE_CATALOGUE", "MARKETING"]
+    user = make_staff("GESTIONNAIRE_CATALOGUE", "GESTIONNAIRE_COMMANDES")
+    assert user_roles(user) == ["GESTIONNAIRE_CATALOGUE", "GESTIONNAIRE_COMMANDES"]
     assert (
         user_capabilities(user)
-        == ROLE_CAPABILITIES["GESTIONNAIRE_CATALOGUE"] | ROLE_CAPABILITIES["MARKETING"]
+        == ROLE_CAPABILITIES["GESTIONNAIRE_CATALOGUE"] | ROLE_CAPABILITIES["GESTIONNAIRE_COMMANDES"]
     )
 
 
@@ -102,3 +100,17 @@ def test_setup_roles_idempotent():
     call_command("setup_roles", stdout=None)
     call_command("setup_roles", stdout=None)
     assert sorted(Group.objects.values_list("name", flat=True)) == sorted(ROLE_COLUMNS)
+
+
+@pytest.mark.django_db
+def test_migration_des_anciens_roles(make_staff):
+    """Responsable boutique, Marketing et Statistiques deviennent Administrateur général."""
+    merge = importlib.import_module("apps.accounts.migrations.0002_merge_admin_roles").merge_roles
+    marketing = make_staff("MARKETING")
+    both = make_staff("STATS_AUDIT", "GESTIONNAIRE_COMMANDES", email="deux@exemple.ci")
+    other = make_staff("GESTIONNAIRE_CATALOGUE", email="catalogue@exemple.ci")
+    merge(django_apps, None)
+    assert user_roles(marketing) == ["ADMIN_GENERAL"]
+    assert user_roles(both) == ["ADMIN_GENERAL", "GESTIONNAIRE_COMMANDES"]
+    assert user_roles(other) == ["GESTIONNAIRE_CATALOGUE"]
+    assert not Group.objects.filter(name__in=["RESPONSABLE_BOUTIQUE", "MARKETING", "STATS_AUDIT"]).exists()

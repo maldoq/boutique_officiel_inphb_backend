@@ -130,7 +130,7 @@ def test_moderation_masquer_repondre_et_journal(product, admin_api_client):
     awa = _customer()
     _put(awa, rating=1, comment="Insulte")
     review = ProductReview.objects.get()
-    moderator = admin_api_client("MARKETING")
+    moderator = admin_api_client("ADMIN_GENERAL")
 
     assert moderator.get("/api/v1/admin/reviews/?max_rating=2&replied=false").json()["count"] == 1
     listing = moderator.get("/api/v1/admin/reviews/?status=published").json()
@@ -165,7 +165,7 @@ def test_moderation_masquer_repondre_et_journal(product, admin_api_client):
 
 def test_moderation_reservee_aux_roles_autorises(product, admin_api_client):
     assert admin_api_client("GESTIONNAIRE_COMMANDES").get("/api/v1/admin/reviews/").status_code == 403
-    assert admin_api_client("RESPONSABLE_BOUTIQUE").get("/api/v1/admin/reviews/").status_code == 200
+    assert admin_api_client("ADMIN_GENERAL").get("/api/v1/admin/reviews/").status_code == 200
 
 
 def test_suppression_de_l_avis_et_du_compte(product):
@@ -204,7 +204,7 @@ def test_validation_avant_publication(product, admin_api_client, settings):
     assert public["count"] == 0 and public["summary"]["count"] == 0
     assert APIClient().get("/api/v1/products/polo-inphb/").json()["rating"] == {"average": None, "count": 0}
 
-    moderator = admin_api_client("MARKETING")
+    moderator = admin_api_client("ADMIN_GENERAL")
     queue = moderator.get("/api/v1/admin/reviews/?status=pending").json()
     assert queue["count"] == 1 and queue["stats"]["pending"] == 1
     review = ProductReview.objects.get()
@@ -230,7 +230,7 @@ def test_refus_d_un_avis_en_attente(product, admin_api_client, settings):
     awa = _customer()
     _put(awa, rating=1, comment="Hors sujet")
     review = ProductReview.objects.get()
-    refused = admin_api_client("MARKETING").patch(
+    refused = admin_api_client("ADMIN_GENERAL").patch(
         f"/api/v1/admin/reviews/{review.id}/",
         {"status": "hidden", "moderation_reason": "Hors sujet"},
         format="json",

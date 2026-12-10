@@ -18,7 +18,7 @@ class ResolvedProductSerializer(serializers.Serializer):
 class AttributionSerializer(serializers.Serializer):
     source_qr_code = serializers.CharField()
     source_box_code = serializers.CharField()
-    source_product_id = serializers.IntegerField()
+    source_product_id = serializers.IntegerField(allow_null=True)
     scanned_at = serializers.DateTimeField()
 
 
@@ -27,7 +27,7 @@ class QrResolutionSerializer(serializers.Serializer):
 
     qr_code = serializers.CharField()
     box = ResolvedBoxSerializer()
-    product = ResolvedProductSerializer()
+    product = ResolvedProductSerializer(allow_null=True, help_text="null : QR de la box, ouvre la boutique.")
     redirect_path = serializers.CharField()
     attribution = AttributionSerializer()
     visitor_id = serializers.UUIDField()
@@ -39,7 +39,7 @@ def resolution_payload(resolution, visitor_id) -> dict:
         "qr_code": qr.code,
         "box": qr.box,
         "product": qr.product,
-        "redirect_path": f"/produits/{qr.product.slug}?src={qr.code}",
+        "redirect_path": "/boutique" if qr.is_box_qr else f"/produits/{qr.product.slug}?src={qr.code}",
         "attribution": {
             "source_qr_code": qr.code,
             "source_box_code": qr.box.code,

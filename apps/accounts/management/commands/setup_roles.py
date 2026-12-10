@@ -6,10 +6,7 @@ from apps.accounts.capabilities import (
     ADMIN_GENERAL,
     GESTIONNAIRE_CATALOGUE,
     GESTIONNAIRE_COMMANDES,
-    MARKETING,
-    RESPONSABLE_BOUTIQUE,
     ROLES,
-    STATS_AUDIT,
 )
 
 # Comptes de démonstration (base de développement / recette uniquement), un par rôle du personnel.
@@ -17,11 +14,8 @@ from apps.accounts.capabilities import (
 DEMO_PASSWORD = "Livreur-Demo-2026"
 DEMO_STAFF = [
     ("admin.general@exemple.ci", "Yao", "Kouassi", ADMIN_GENERAL),
-    ("responsable.boutique@exemple.ci", "Aminata", "Diallo", RESPONSABLE_BOUTIQUE),
     ("agent.commandes@exemple.ci", "Serge", "Kouadio", GESTIONNAIRE_COMMANDES),
     ("agent.catalogue@exemple.ci", "Mariam", "Ouattara", GESTIONNAIRE_CATALOGUE),
-    ("agent.marketing@exemple.ci", "Didier", "Yapi", MARKETING),
-    ("agent.stats@exemple.ci", "Clarisse", "N'Dri", STATS_AUDIT),
 ]
 
 

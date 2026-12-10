@@ -37,7 +37,7 @@ def test_self_audit_depuis_une_vue(make_staff):
             entry = self.audit("settings.update", SiteSettings.load(), {"slogan": ["A", "B"]})
             return Response({"id": entry.pk})
 
-    agent = make_staff("RESPONSABLE_BOUTIQUE", email="resp@exemple.ci")
+    agent = make_staff("ADMIN_GENERAL", email="resp@exemple.ci")
     request = APIRequestFactory().post("/api/v1/admin/settings/", REMOTE_ADDR="192.168.1.30")
     force_authenticate(request, user=agent)
     response = SettingsView.as_view()(request)
@@ -83,12 +83,12 @@ def test_changement_de_mot_de_passe_refuse_non_audite(admin_api_client):
 
 
 @pytest.mark.django_db
-def test_connexion_non_auditee(api_client, make_staff):
+def test_echec_de_connexion_non_audite(api_client, make_staff):
     make_staff(email="agent@exemple.ci")
     api_client.post(
-        "/api/v1/admin/auth/login/", {"email": "agent@exemple.ci", "password": TEST_PASSWORD}, format="json"
+        "/api/v1/admin/auth/login/", {"email": "agent@exemple.ci", "password": "faux"}, format="json"
     )
-    assert not AuditLog.objects.exists()  # connexions : journaux applicatifs, pas l'audit
+    assert not AuditLog.objects.exists()  # échecs : journaux applicatifs, pas l'audit
 
 
 # --- Django Admin (secours technique) ------------------------------------------
@@ -131,7 +131,7 @@ def _change_form_data(user, **overrides):
 @pytest.mark.django_db
 def test_changement_de_role_dans_django_admin_audite(superuser_client, make_staff):
     agent = make_staff("GESTIONNAIRE_CATALOGUE", email="agent@exemple.ci")
-    marketing = Group.objects.create(name="MARKETING")
+    marketing = Group.objects.create(name="ADMIN_GENERAL")
     catalogue = Group.objects.get(name="GESTIONNAIRE_CATALOGUE")
 
     response = superuser_client.post(
@@ -141,7 +141,9 @@ def test_changement_de_role_dans_django_admin_audite(superuser_client, make_staf
     assert response.status_code == 302, response.content
 
     entry = AuditLog.objects.get(action="user.role_change")
-    assert entry.changes == {"roles": [["GESTIONNAIRE_CATALOGUE"], ["GESTIONNAIRE_CATALOGUE", "MARKETING"]]}
+    assert entry.changes == {
+        "roles": [["GESTIONNAIRE_CATALOGUE"], ["ADMIN_GENERAL", "GESTIONNAIRE_CATALOGUE"]]
+    }
     assert entry.actor == superuser_client.admin
     assert not AuditLog.objects.filter(action="user.update").exists()
 

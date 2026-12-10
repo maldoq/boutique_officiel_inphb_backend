@@ -84,8 +84,9 @@ class AdminQRCodeSerializer(serializers.ModelSerializer):
     image_svg_url = serializers.SerializerMethodField(
         help_text=f"Lien signé, valable {MAX_AGE_SECONDS // 60} min."
     )
+    kind = serializers.SerializerMethodField(help_text="box : ouvre la boutique ; product : ouvre la fiche.")
     box = BoxRefSerializer()
-    product = ExposedProductSerializer()
+    product = ExposedProductSerializer(allow_null=True)
     replaced_by = QrRefSerializer(allow_null=True)
     scans_count = serializers.IntegerField(read_only=True, default=0)
     last_scanned_at = serializers.DateTimeField(read_only=True, allow_null=True, default=None)
@@ -100,6 +101,7 @@ class AdminQRCodeSerializer(serializers.ModelSerializer):
             "public_url",
             "image_png_url",
             "image_svg_url",
+            "kind",
             "box",
             "product",
             "note",
@@ -112,6 +114,10 @@ class AdminQRCodeSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.ChoiceField(choices=["box", "product"]))
+    def get_kind(self, qr) -> str:
+        return "box" if qr.is_box_qr else "product"
 
     def _image_url(self, qr, fmt) -> str:
         path = reverse("admin-qr-image", args=[qr.pk])
@@ -131,7 +137,13 @@ class AdminQRCodeSerializer(serializers.ModelSerializer):
 
 class QRCreateSerializer(serializers.Serializer):
     box_id = serializers.PrimaryKeyRelatedField(queryset=Box.objects.all())
-    product_id = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all())
+    product_id = serializers.PrimaryKeyRelatedField(
+        queryset=Product.objects.all(),
+        required=False,
+        allow_null=True,
+        default=None,
+        help_text="Absent : QR de la box elle-même (ouvre la boutique).",
+    )
     note = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
 
 

@@ -245,7 +245,7 @@ def test_annulation_remet_le_stock_et_exige_un_motif(admin_api_client, order):
     variant = order.items.get().variant
     variant.refresh_from_db()
     before = variant.stock_quantity
-    client = admin_api_client("RESPONSABLE_BOUTIQUE")
+    client = admin_api_client("ADMIN_GENERAL")
 
     no_reason = client.patch(f"{detail(order)}status/", {"status": "cancelled"}, format="json")
     assert no_reason.status_code == 400 and "reason" in no_reason.json()["error"]["details"]

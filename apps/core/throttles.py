@@ -49,14 +49,6 @@ class QrResolveIpThrottle(IpRateThrottle):
     scope = "qr_resolve_ip"
 
 
-class TrackingThrottle(VisitorRateThrottle):
-    scope = "tracking"
-
-
-class TrackingIpThrottle(IpRateThrottle):
-    scope = "tracking_ip"
-
-
 class OrderCreateThrottle(VisitorRateThrottle):
     scope = "order_create"
 

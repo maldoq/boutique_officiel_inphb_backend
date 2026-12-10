@@ -147,8 +147,7 @@ def test_reglages_depuis_l_admin(manager, admin_api_client):
     assert response.status_code == 200 and response.json()["delivery_enabled"] is True
     assert SiteSettings.load().delivery_enabled is True
     assert AuditLog.objects.filter(action="delivery.settings").exists()
-    viewer = admin_api_client("STATS_AUDIT", email="stats@exemple.ci")
-    assert viewer.get("/api/v1/admin/delivery/settings/").status_code == 200
+    viewer = admin_api_client("GESTIONNAIRE_CATALOGUE", email="catalogue@exemple.ci")
     assert viewer.patch("/api/v1/admin/delivery/settings/", {"delivery_enabled": False}).status_code == 403
 
 

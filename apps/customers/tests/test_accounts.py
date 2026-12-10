@@ -80,7 +80,7 @@ def test_inscription_invalide(overrides, field):
 
 def test_inscription_email_deja_pris_y_compris_personnel(make_staff, session):
     assert register().status_code == 400  # même e-mail (casse différente)
-    make_staff("MARKETING", email="agent@inphb.ci")
+    make_staff("ADMIN_GENERAL", email="agent@inphb.ci")
     response = register(email="AGENT@inphb.ci")
     assert response.status_code == 400 and "email" in response.json()["error"]["details"]
 

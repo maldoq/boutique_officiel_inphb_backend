@@ -15,7 +15,6 @@ ORDERS_MANAGE = "orders.manage"
 PICKUP_MANAGE = "pickup.manage"
 BOXES_VIEW = "boxes.view"
 BOXES_MANAGE = "boxes.manage"
-TRACKING_VIEW = "tracking.view"
 ANALYTICS_VIEW = "analytics.view"
 ANALYTICS_EXPORT = "analytics.export"
 PROMOTIONS_MANAGE = "promotions.manage"  # Phase 2
@@ -40,7 +39,6 @@ ALL_CAPABILITIES: tuple[str, ...] = (
     PICKUP_MANAGE,
     BOXES_VIEW,
     BOXES_MANAGE,
-    TRACKING_VIEW,
     ANALYTICS_VIEW,
     ANALYTICS_EXPORT,
     PROMOTIONS_MANAGE,
@@ -65,14 +63,13 @@ CAPABILITY_LABELS: dict[str, str] = {
     PICKUP_MANAGE: "Gérer les points de retrait",
     BOXES_VIEW: "Consulter les boxes et QR codes",
     BOXES_MANAGE: "Gérer les boxes et QR codes",
-    TRACKING_VIEW: "Consulter la traçabilité",
     ANALYTICS_VIEW: "Consulter les statistiques",
     ANALYTICS_EXPORT: "Exporter les statistiques",
     PROMOTIONS_MANAGE: "Gérer les codes promo",
     CONTENT_MANAGE: "Gérer les pages et contenus",
     PAYMENTS_VIEW: "Consulter les paiements",
     USERS_MANAGE: "Gérer les utilisateurs et rôles",
-    AUDIT_VIEW: "Consulter le journal d'audit",
+    AUDIT_VIEW: "Consulter la traçabilité (actions du personnel)",
     SETTINGS_MANAGE: "Modifier les paramètres de la boutique",
     DELIVERY_VIEW: "Suivre les livraisons et les livreurs",
     DELIVERY_MANAGE: "Gérer les livraisons, les livreurs et leur répartition",
@@ -90,11 +87,8 @@ class Role:
 
 
 ADMIN_GENERAL = "ADMIN_GENERAL"
-RESPONSABLE_BOUTIQUE = "RESPONSABLE_BOUTIQUE"
 GESTIONNAIRE_CATALOGUE = "GESTIONNAIRE_CATALOGUE"
 GESTIONNAIRE_COMMANDES = "GESTIONNAIRE_COMMANDES"
-MARKETING = "MARKETING"
-STATS_AUDIT = "STATS_AUDIT"
 LIVREUR = "LIVREUR"
 
 ROLES: dict[str, Role] = {
@@ -103,14 +97,9 @@ ROLES: dict[str, Role] = {
         Role(
             ADMIN_GENERAL,
             "Administrateur général",
-            "Accès complet à la plateforme, y compris les comptes du personnel et leurs rôles.",
+            "Accès complet : boutique, promotions, statistiques, traçabilité, personnel et rôles. Réunit "
+            "aussi les anciens rôles Responsable boutique, Marketing et Statistiques et audit.",
             frozenset(ALL_CAPABILITIES) - {COURIER_PANEL},
-        ),
-        Role(
-            RESPONSABLE_BOUTIQUE,
-            "Responsable boutique",
-            "Pilote la boutique : catalogue, stocks, commandes, boxes, statistiques et paramètres.",
-            frozenset(ALL_CAPABILITIES) - {USERS_MANAGE, COURIER_PANEL},
         ),
         Role(
             GESTIONNAIRE_CATALOGUE,
@@ -131,44 +120,6 @@ ROLES: dict[str, Role] = {
                     PAYMENTS_VIEW,
                     DELIVERY_VIEW,
                     DELIVERY_MANAGE,
-                }
-            ),
-        ),
-        Role(
-            MARKETING,
-            "Marketing",
-            "Gère les boxes vitrées, les QR codes, les promotions, les contenus et les avis clients ; "
-            "suit les statistiques.",
-            frozenset(
-                {
-                    CATALOG_VIEW,
-                    BOXES_VIEW,
-                    BOXES_MANAGE,
-                    TRACKING_VIEW,
-                    ANALYTICS_VIEW,
-                    ANALYTICS_EXPORT,
-                    PROMOTIONS_MANAGE,
-                    CONTENT_MANAGE,
-                    REVIEWS_MANAGE,
-                }
-            ),
-        ),
-        Role(
-            STATS_AUDIT,
-            "Statistiques et audit",
-            "Consulte l'activité, les statistiques et le journal d'audit, sans rien modifier.",
-            frozenset(
-                {
-                    CATALOG_VIEW,
-                    STOCK_VIEW,
-                    ORDERS_VIEW,
-                    BOXES_VIEW,
-                    TRACKING_VIEW,
-                    ANALYTICS_VIEW,
-                    ANALYTICS_EXPORT,
-                    PAYMENTS_VIEW,
-                    AUDIT_VIEW,
-                    DELIVERY_VIEW,
                 }
             ),
         ),

@@ -24,7 +24,7 @@ def _isolated_cache():
 
 @pytest.fixture
 def make_staff(db):
-    """Fabrique de membres du personnel : make_staff("MARKETING", email=...)."""
+    """Fabrique de membres du personnel : make_staff("ADMIN_GENERAL", email=...)."""
     from apps.accounts.tests.factories import UserFactory
 
     def _make(*roles, **fields):
@@ -35,7 +35,7 @@ def make_staff(db):
 
 @pytest.fixture
 def admin_api_client(make_staff):
-    """Client authentifié par JWT avec le(s) rôle(s) demandé(s) : admin_api_client("MARKETING").
+    """Client authentifié par JWT avec le(s) rôle(s) demandé(s) : admin_api_client("ADMIN_GENERAL").
 
     (Nommé ainsi pour ne pas masquer la fixture `admin_client` fournie par pytest-django.)
     """

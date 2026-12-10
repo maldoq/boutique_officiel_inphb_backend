@@ -60,7 +60,7 @@ def test_ajustement_refuse_avec_message(staff_client, variant, data, message):
 
 
 def test_ajustement_reserve_aux_personnes_autorisees(client, make_staff, variant):
-    client.force_login(make_staff("MARKETING"))  # staff sans permission Django sur les variantes
+    client.force_login(make_staff("ADMIN_GENERAL"))  # staff sans permission Django sur les variantes
     assert client.get(adjust_url(variant)).status_code == 403
 
 

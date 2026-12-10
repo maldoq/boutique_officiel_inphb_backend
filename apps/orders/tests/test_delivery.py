@@ -277,10 +277,11 @@ def test_retrait_en_boutique_n_a_pas_de_suivi_de_livraison(admin_api_client):
 
 def test_droits_sur_le_suivi(zone, admin_api_client):
     order, _ = create(VariantFactory(), zone)
-    stats = admin_api_client("STATS_AUDIT")  # orders.view sans orders.manage
-    assert stats.get(f"/api/v1/admin/orders/{order.pk}/shipment/").status_code == 200
-    assert stats.post(events_url(order), {"status": "preparing"}).status_code == 403
-    assert admin_api_client("MARKETING").get(f"/api/v1/admin/orders/{order.pk}/shipment/").status_code == 403
+    agent = admin_api_client("GESTIONNAIRE_COMMANDES")
+    assert agent.get(f"/api/v1/admin/orders/{order.pk}/shipment/").status_code == 200
+    catalogue = admin_api_client("GESTIONNAIRE_CATALOGUE")  # sans orders.view
+    assert catalogue.get(f"/api/v1/admin/orders/{order.pk}/shipment/").status_code == 403
+    assert catalogue.post(events_url(order), {"status": "preparing"}).status_code == 403
 
 
 def test_historique_inalterable(zone):

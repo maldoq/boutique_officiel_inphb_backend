@@ -9,6 +9,7 @@ from django.db.models import Count, Max, Prefetch, Q, QuerySet
 from .models import Box, QRCode
 
 SCANS = Q(tracking_events__event_type="qr_scan")
+ARTICLES = Q(qr_codes__product__isnull=False)
 CHAIN_LIMIT = 50
 
 
@@ -26,15 +27,16 @@ def admin_qr_queryset() -> QuerySet[QRCode]:
 
 def admin_box_queryset() -> QuerySet[Box]:
     active_qrs = (
-        QRCode.objects.filter(is_active=True)
+        QRCode.objects.filter(is_active=True, product__isnull=False)
         .select_related("product")
         .prefetch_related("product__images")
         .order_by("product__name")
     )
     return (
         Box.objects.annotate(
-            active_qr_count=Count("qr_codes", filter=Q(qr_codes__is_active=True), distinct=True),
-            qr_count=Count("qr_codes", distinct=True),
+            # Articles seulement : le QR propre à la box n'est pas un produit exposé.
+            active_qr_count=Count("qr_codes", filter=ARTICLES & Q(qr_codes__is_active=True), distinct=True),
+            qr_count=Count("qr_codes", filter=ARTICLES, distinct=True),
             scans_count=Count("tracking_events", filter=SCANS, distinct=True),
         )
         .prefetch_related(Prefetch("qr_codes", queryset=active_qrs, to_attr="active_qrs"))

@@ -57,12 +57,22 @@ class Box(TimeStampedModel):
 
 
 class QRCode(TimeStampedModel):
-    """QR dynamique : le code imprimé ne change pas, sa destination (box, produit) peut être réaffectée."""
+    """QR dynamique : le code imprimé ne change pas, sa destination peut être réaffectée.
+
+    Deux sortes : le QR d'un article exposé (product renseigné, ouvre sa fiche) et le QR de la box
+    elle-même (product vide, ouvre la boutique). Chaque box a le sien, créé avec elle.
+    """
 
     code = models.CharField("code", max_length=QR_CODE_MAX_LENGTH, unique=True, editable=False)
     box = models.ForeignKey(Box, verbose_name="box", on_delete=models.PROTECT, related_name="qr_codes")
     product = models.ForeignKey(
-        Product, verbose_name="produit", on_delete=models.PROTECT, related_name="qr_codes"
+        Product,
+        verbose_name="produit",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="qr_codes",
+        help_text="Vide : QR de la box, qui ouvre la boutique.",
     )
     is_active = models.BooleanField("actif", default=True)
     activated_at = models.DateTimeField("activé le", null=True, blank=True, editable=False)
@@ -98,11 +108,25 @@ class QRCode(TimeStampedModel):
                 name="boxes_one_active_qr_per_box_product",
                 violation_error_message="Un QR actif existe déjà pour ce produit dans cette box.",
             ),
+            models.UniqueConstraint(
+                fields=["box"],
+                condition=Q(is_active=True, product__isnull=True),
+                name="boxes_one_active_qr_per_box",
+                violation_error_message="Cette box a déjà son QR actif.",
+            ),
         ]
         indexes = [models.Index(fields=["box", "is_active"], name="boxes_qr_box_active_idx")]
 
     def __str__(self):
-        return f"{self.code} ({self.box.code} – {self.product.name})"
+        return f"{self.code} ({self.box.code} – {self.target_name})"
+
+    @property
+    def is_box_qr(self) -> bool:
+        return self.product_id is None
+
+    @property
+    def target_name(self) -> str:
+        return "QR de la box" if self.is_box_qr else self.product.name
 
     @property
     def public_url(self) -> str:

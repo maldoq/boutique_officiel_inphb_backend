@@ -11,14 +11,15 @@ Règles communes :
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from django.db.models import Count, Q, QuerySet, Sum
+from django.db.models import BigIntegerField, Case, Count, F, Q, QuerySet, Sum, Value, When
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from apps.boxes.models import Box, QRCode
 from apps.catalog.models import Product
+from apps.customers.models import CustomerProfile
 from apps.inventory.selectors import low_stock_variants, out_of_stock_variants
-from apps.orders.choices import OrderStatus, PaymentStatus
+from apps.orders.choices import INTERNAL_AFFILIATIONS, CustomerAffiliation, OrderStatus, PaymentStatus
 from apps.orders.models import Order, OrderItem
 from apps.tracking.choices import EventType
 from apps.tracking.models import TrackingEvent
@@ -68,12 +69,6 @@ def live_items_in(period: Period) -> QuerySet[OrderItem]:
     ).exclude(order__status=OrderStatus.CANCELLED)
 
 
-def events_in(period: Period) -> QuerySet[TrackingEvent]:
-    return TrackingEvent.objects.filter(
-        occurred_at__date__gte=period.date_from, occurred_at__date__lte=period.date_to
-    )
-
-
 # --- Synthèse du tableau de bord --------------------------------------------------------------
 
 SUMMARY_DEFINITIONS = {
@@ -86,43 +81,71 @@ SUMMARY_DEFINITIONS = {
     ),
     "average_order_value_xof": "Panier moyen : valeur des commandes ÷ nombre de commandes (— si aucune).",
     "orders_by_status": "Toutes les commandes de la période, annulées comprises, par statut actuel.",
-    "cart_abandonment_rate": (
-        "Visiteurs ayant ajouté au panier sans passer commande sur la période ÷ visiteurs ayant ajouté "
-        "au panier (— si aucun). Mesure anonyme, approximative (un visiteur = un identifiant de visite)."
+    "qr": "Scans des QR des vitrines, visiteurs distincts et commandes passées après un scan.",
+    "customers": (
+        "Comptes clients actifs par profil (étudiant, personnel, externe) : total à ce jour, inscrits de la "
+        "période, et commandes non annulées de la période selon le profil déclaré."
     ),
-    "funnel": "Visiteurs anonymes distincts à chaque étape du tunnel sur la période.",
 }
 
 
-def _funnel(period: Period) -> dict:
-    rows = (
-        events_in(period)
-        .values("event_type")
-        .annotate(visitors=Count("visitor_id", distinct=True))
-        .order_by()
+def scans_in(period: Period) -> QuerySet[TrackingEvent]:
+    return TrackingEvent.objects.filter(
+        event_type=EventType.QR_SCAN,
+        occurred_at__date__gte=period.date_from,
+        occurred_at__date__lte=period.date_to,
     )
-    visitors = {row["event_type"]: row["visitors"] for row in rows}
-    return {
-        "scans": visitors.get(EventType.QR_SCAN, 0),
-        "product_views": visitors.get(EventType.PRODUCT_VIEW, 0),
-        "add_to_cart": visitors.get(EventType.ADD_TO_CART, 0),
-        "checkout_started": visitors.get(EventType.CHECKOUT_STARTED, 0),
-        "orders": visitors.get(EventType.ORDER_CREATED, 0),
+
+
+def _qr_summary(period: Period) -> dict:
+    scans = scans_in(period).aggregate(**_scan_metrics())
+    orders = (
+        live_items_in(period)
+        .filter(source_box__isnull=False)
+        .aggregate(orders=Count("order_id", distinct=True))["orders"]
+    )
+    return {**scans, "orders_attributed": orders}
+
+
+def customer_metrics(period: Period) -> dict:
+    """Répartition des clients : étudiants, personnel (internes) et externes."""
+    accounts = CustomerProfile.objects.filter(user__is_active=True, user__is_staff=False)
+    joined = Q(created_at__date__gte=period.date_from, created_at__date__lte=period.date_to)
+    counts = {
+        row["affiliation"]: row
+        for row in accounts.values("affiliation")
+        .annotate(total=Count("id"), new=Count("id", filter=joined))
+        .order_by()
+    }
+    orders = {
+        row["customer_affiliation"]: row
+        for row in live_orders_in(period)
+        .values("customer_affiliation")
+        .annotate(orders=Count("id"), value_xof=Sum("total_xof"))
+        .order_by()
     }
 
+    def row(code: str, label: str) -> dict:
+        return {
+            "affiliation": code,
+            "label": label,
+            "internal": code in INTERNAL_AFFILIATIONS,
+            "total": counts.get(code, {}).get("total", 0),
+            "new": counts.get(code, {}).get("new", 0),
+            "orders": orders.get(code, {}).get("orders", 0),
+            "value_xof": orders.get(code, {}).get("value_xof") or 0,
+        }
 
-def _cart_abandonment_rate(period: Period) -> float | None:
-    events = events_in(period)
-    carts = set(events.filter(event_type=EventType.ADD_TO_CART).values_list("visitor_id", flat=True))
-    if not carts:
-        return None
-    ordered = set(
-        events.filter(event_type=EventType.ORDER_CREATED, visitor_id__in=carts).values_list(
-            "visitor_id", flat=True
-        )
-    )
-    ordered |= set(live_orders_in(period).filter(visitor_id__in=carts).values_list("visitor_id", flat=True))
-    return rate(len(carts - ordered), len(carts))
+    rows = [row(code, label) for code, label in CustomerAffiliation.choices]
+    return {
+        "total": sum(r["total"] for r in rows),
+        "new": sum(r["new"] for r in rows),
+        "internal": sum(r["total"] for r in rows if r["internal"]),
+        "external": sum(r["total"] for r in rows if not r["internal"]),
+        "by_affiliation": rows,
+        # Commandes sans profil déclaré (invités, commandes anciennes).
+        "orders_without_affiliation": orders.get("", {}).get("orders", 0),
+    }
 
 
 def top_products_sold(period: Period, limit: int | None = TOP_LIMIT) -> list[dict]:
@@ -143,19 +166,6 @@ def top_products_sold(period: Period, limit: int | None = TOP_LIMIT) -> list[dic
         }
         for row in rows
     ]
-
-
-def top_products_viewed(period: Period, limit: int | None = TOP_LIMIT) -> list[dict]:
-    rows = (
-        events_in(period)
-        .filter(event_type=EventType.PRODUCT_VIEW, product__isnull=False)
-        .values("product_id", "product__name")
-        .annotate(views=Count("id"))
-        .order_by("-views", "product__name")
-    )
-    if limit:
-        rows = rows[:limit]
-    return [{"product_id": r["product_id"], "name": r["product__name"], "views": r["views"]} for r in rows]
 
 
 def daily_series(period: Period) -> list[dict]:
@@ -228,12 +238,10 @@ def dashboard_summary(period: Period) -> dict:
         "orders_collected": by_status.get(OrderStatus.COLLECTED, 0),
         "low_stock_variants": low_stock_variants().filter(product__is_coming_soon=False).count(),
         "out_of_stock_variants": out_of_stock_variants().filter(product__is_coming_soon=False).count(),
-        "scans": events_in(period).filter(event_type=EventType.QR_SCAN).count(),
-        "cart_abandonment_rate": _cart_abandonment_rate(period),
-        "funnel": _funnel(period),
+        "qr": _qr_summary(period),
+        "customers": customer_metrics(period),
         "daily": daily_series(period),
         "top_products_sold": top_products_sold(period),
-        "top_products_viewed": top_products_viewed(period),
         "sales_by_category": [
             {
                 "category": row["product__category__name"] or "Sans catégorie",
@@ -260,10 +268,10 @@ def dashboard_summary(period: Period) -> dict:
 # --- Performance des boxes ---------------------------------------------------------------------
 
 BOX_DEFINITIONS = {
-    "scans": "Événements qr_scan des QR de la box sur la période.",
+    "scans": "Tous les scans des QR de la box sur la période (box et articles).",
     "unique_visitors": "Identifiants de visite anonymes distincts ayant scanné un QR de la box.",
-    "product_views": "Consultations de produit attribuées à la box (visiteur arrivé par un de ses QR).",
-    "add_to_cart": "Ajouts au panier attribués à la box.",
+    "box_scans": "Scans du QR de la box elle-même (ouvre la boutique).",
+    "product_scans": "Scans des QR des articles exposés (ouvrent leur fiche).",
     "orders_attributed": "Commandes non annulées ayant au moins une ligne attribuée à la box.",
     "units_attributed": "Unités des lignes attribuées à la box.",
     "order_value_attributed_xof": (
@@ -273,16 +281,14 @@ BOX_DEFINITIONS = {
     "paid_revenue_xof": (
         "Même somme limitée aux commandes payées (0 tant que le paiement n'est pas connecté)."
     ),
-    "scan_to_view": "Visiteurs ayant consulté le produit ÷ visiteurs ayant scanné (— si aucun scan).",
-    "view_to_cart": "Visiteurs ayant ajouté au panier ÷ visiteurs ayant consulté (— si aucune vue).",
     "scan_to_order": "Commandes attribuées ÷ visiteurs uniques ayant scanné (— si aucun visiteur).",
 }
 
 _EMPTY = {
     "scans": 0,
+    "box_scans": 0,
+    "product_scans": 0,
     "unique_visitors": 0,
-    "product_views": 0,
-    "add_to_cart": 0,
     "orders_attributed": 0,
     "units_attributed": 0,
     "order_value_attributed_xof": 0,
@@ -290,14 +296,12 @@ _EMPTY = {
 }
 
 
-def _event_metrics() -> dict:
+def _scan_metrics() -> dict:
     return {
-        "scans": Count("id", filter=Q(event_type=EventType.QR_SCAN)),
-        "unique_visitors": Count("visitor_id", distinct=True, filter=Q(event_type=EventType.QR_SCAN)),
-        "product_views": Count("id", filter=Q(event_type=EventType.PRODUCT_VIEW)),
-        "view_visitors": Count("visitor_id", distinct=True, filter=Q(event_type=EventType.PRODUCT_VIEW)),
-        "add_to_cart": Count("id", filter=Q(event_type=EventType.ADD_TO_CART)),
-        "cart_visitors": Count("visitor_id", distinct=True, filter=Q(event_type=EventType.ADD_TO_CART)),
+        "scans": Count("id"),
+        "box_scans": Count("id", filter=Q(qr__product__isnull=True, qr__isnull=False)),
+        "product_scans": Count("id", filter=Q(qr__product__isnull=False)),
+        "unique_visitors": Count("visitor_id", distinct=True),
     }
 
 
@@ -319,7 +323,7 @@ def _grouped(queryset: QuerySet, keys: list[str], metrics: dict) -> dict[tuple, 
 
 
 def _event_stats(events: QuerySet[TrackingEvent], keys: list[str]) -> dict[tuple, dict]:
-    return _grouped(events.filter(box__isnull=False), keys, _event_metrics())
+    return _grouped(events.filter(box__isnull=False), keys, _scan_metrics())
 
 
 def _order_stats(items: QuerySet[OrderItem], keys: list[str]) -> dict[tuple, dict]:
@@ -329,21 +333,17 @@ def _order_stats(items: QuerySet[OrderItem], keys: list[str]) -> dict[tuple, dic
 def _row(stats_events: dict | None, stats_orders: dict | None) -> dict:
     row = dict(_EMPTY)
     ev, od = stats_events or {}, stats_orders or {}
-    for name in ("scans", "unique_visitors", "product_views", "add_to_cart"):
+    for name in ("scans", "box_scans", "product_scans", "unique_visitors"):
         row[name] = ev.get(name) or 0
     for name in ("orders_attributed", "units_attributed", "order_value_attributed_xof", "paid_revenue_xof"):
         row[name] = od.get(name) or 0
-    row["rates"] = {
-        "scan_to_view": rate(ev.get("view_visitors") or 0, row["unique_visitors"]),
-        "view_to_cart": rate(ev.get("cart_visitors") or 0, ev.get("view_visitors") or 0),
-        "scan_to_order": rate(row["orders_attributed"], row["unique_visitors"]),
-    }
+    row["rates"] = {"scan_to_order": rate(row["orders_attributed"], row["unique_visitors"])}
     return row
 
 
 def box_performance(period: Period, group_by: str = "box", box_id: int | None = None) -> dict:
-    """Indicateurs BOX → SCANS → VISITES → PANIERS → COMMANDES → VALEUR, par box ou par box et produit."""
-    events = events_in(period)
+    """Indicateurs BOX → SCANS → COMMANDES → VALEUR, par box ou par QR (box elle-même et chaque article)."""
+    events = scans_in(period)
     items = live_items_in(period)
     boxes = Box.objects.order_by("code")
     if box_id:
@@ -354,11 +354,17 @@ def box_performance(period: Period, group_by: str = "box", box_id: int | None = 
 
     if group_by == "box_product":
         ev = _event_stats(events, ["box_id", "product_id"])
-        od = _order_stats(items, ["source_box_id", "product_id"])
+        # Commande venue du QR de la box : comptée sur la ligne de ce QR, pas sur l'article acheté.
+        scanned = Case(
+            When(source_qr__product__isnull=True, then=Value(None)),
+            default=F("product_id"),
+            output_field=BigIntegerField(),
+        )
+        od = _order_stats(items.annotate(scanned_product=scanned), ["source_box_id", "scanned_product"])
         keys = set(QRCode.objects.filter(box_id__in=box_map).values_list("box_id", "product_id").distinct())
-        keys |= {k for k in ev if k[1] is not None} | set(od)
+        keys |= set(ev) | set(od)
         keys = {k for k in keys if k[0] in box_map}
-        products = Product.objects.in_bulk({k[1] for k in keys})
+        products = Product.objects.in_bulk({k[1] for k in keys if k[1] is not None})
         ordered = sorted(
             keys, key=lambda k: (box_map[k[0]].code, products[k[1]].name if k[1] in products else "")
         )

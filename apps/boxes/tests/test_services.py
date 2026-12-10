@@ -19,7 +19,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def agent(make_staff):
-    return make_staff("MARKETING")
+    return make_staff("ADMIN_GENERAL")
 
 
 # --- Boxes ------------------------------------------------------------------------------

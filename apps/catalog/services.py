@@ -291,7 +291,9 @@ def delete_product(*, product: Product, user, request=None) -> None:
 
 
 @transaction.atomic
-def add_product_image(*, product: Product, image, alt_text: str = "", is_main: bool = False) -> ProductImage:
+def add_product_image(
+    *, product: Product, image, alt_text: str = "", is_main: bool = False, user=None, request=None
+) -> ProductImage:
     """Photo ré-encodée (sans EXIF) + miniature, ajoutée en dernière position."""
     last = product.images.aggregate(last=Max("position"))["last"]
     photo = ProductImage(
@@ -306,28 +308,51 @@ def add_product_image(*, product: Product, image, alt_text: str = "", is_main: b
         photo.save()
     except DjangoValidationError as exc:
         raise ValidationError({"image": exc.messages}) from exc
+    log_action(
+        actor=user,
+        action="product.image_add",
+        obj=product,
+        changes={"image": [None, photo.alt_text or f"Photo n° {photo.position + 1}"]},
+        request=request,
+    )
     return photo
 
 
 @transaction.atomic
-def update_product_image(*, image: ProductImage, data: dict) -> ProductImage:
+def update_product_image(*, image: ProductImage, data: dict, user=None, request=None) -> ProductImage:
+    changes = diff_instance(image, data, IMAGE_FIELDS)
     _apply(image, data, IMAGE_FIELDS)
     _validated(image, exclude=["image"])
     image.save()
+    if changes:
+        log_action(
+            actor=user, action="product.image_update", obj=image.product, changes=changes, request=request
+        )
     return image
 
 
-def delete_product_image(*, image: ProductImage) -> None:
+@transaction.atomic
+def delete_product_image(*, image: ProductImage, user=None, request=None) -> None:
+    log_action(
+        actor=user,
+        action="product.image_delete",
+        obj=image.product,
+        changes={"image": [image.alt_text or f"Photo n° {image.position + 1}", None]},
+        request=request,
+    )
     image.delete()  # fichiers effacés après validation, image principale remplacée si besoin
 
 
 @transaction.atomic
-def reorder_images(*, product: Product, ids: list[int]) -> list[ProductImage]:
-    current = set(product.images.values_list("pk", flat=True))
+def reorder_images(*, product: Product, ids: list[int], user=None, request=None) -> list[ProductImage]:
+    before = list(product.images.order_by("position", "id").values_list("pk", flat=True))
+    current = set(before)
     if len(ids) != len(set(ids)) or set(ids) != current:
         raise ValidationError(
             {"ids": ["Indiquez exactement les photos de ce produit, chacune une seule fois."]}
         )
     for position, pk in enumerate(ids):
         ProductImage.objects.filter(pk=pk).update(position=position)
+    if before != ids:
+        log_action(actor=user, action="product.image_reorder", obj=product, request=request)
     return list(product.images.order_by("position", "id"))

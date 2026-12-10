@@ -360,6 +360,14 @@ def test_photos_envoi_modification_ordre_suppression(manager):
     assert patched.json()["alt_text"] == "Vue de face"
     assert manager.delete(f"{ADMIN}/product-images/{second.json()['id']}/").status_code == 204
     assert ProductImage.objects.get().is_main  # la restante devient principale
+    actions = AuditLog.objects.filter(action__startswith="product.image_").values_list("action", flat=True)
+    assert sorted(actions) == [
+        "product.image_add",
+        "product.image_add",
+        "product.image_delete",
+        "product.image_reorder",
+        "product.image_update",
+    ]
 
 
 def test_photo_invalide_refusee(manager):

@@ -167,7 +167,9 @@ class AdminProductViewSet(ThresholdMixin, AdminModelViewSet):
         product = self.get_object()
         serializer = ProductImageUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        image = services.add_product_image(product=product, **serializer.validated_data)
+        image = services.add_product_image(
+            product=product, user=request.user, request=request, **serializer.validated_data
+        )
         return Response(
             AdminProductImageSerializer(image, context=self.get_serializer_context()).data,
             status=status.HTTP_201_CREATED,
@@ -179,7 +181,9 @@ class AdminProductViewSet(ThresholdMixin, AdminModelViewSet):
         product = self.get_object()
         serializer = ImageReorderSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        images = services.reorder_images(product=product, ids=serializer.validated_data["ids"])
+        images = services.reorder_images(
+            product=product, ids=serializer.validated_data["ids"], user=request.user, request=request
+        )
         return Response(
             AdminProductImageSerializer(images, many=True, context=self.get_serializer_context()).data
         )
@@ -223,9 +227,11 @@ class AdminProductImageViewSet(AdminViewSet):
         image = self.get_object()
         serializer = ProductImageUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        image = services.update_product_image(image=image, data=serializer.validated_data)
+        image = services.update_product_image(
+            image=image, data=serializer.validated_data, user=request.user, request=request
+        )
         return Response(AdminProductImageSerializer(image, context=self.get_serializer_context()).data)
 
     def destroy(self, request, *args, **kwargs):
-        services.delete_product_image(image=self.get_object())
+        services.delete_product_image(image=self.get_object(), user=request.user, request=request)
         return Response(status=status.HTTP_204_NO_CONTENT)

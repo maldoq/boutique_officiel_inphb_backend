@@ -82,7 +82,7 @@ class QRCodeAdminForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         box, product = cleaned.get("box"), cleaned.get("product")
-        if box is None or product is None:
+        if box is None or "product" in self.errors:
             return cleaned
         existing = self.instance if self.instance.pk else None
         will_be_active = cleaned.get("is_active", True) if existing else True

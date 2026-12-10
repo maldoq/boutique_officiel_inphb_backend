@@ -33,16 +33,17 @@ def assert_error(response, status, code):
 
 @pytest.mark.django_db
 def test_login_valide(api_client, make_staff):
-    make_staff("RESPONSABLE_BOUTIQUE", email="responsable.boutique@exemple.ci")
+    make_staff("ADMIN_GENERAL", email="responsable.boutique@exemple.ci")
     response = login(api_client, "responsable.boutique@exemple.ci")
     assert response.status_code == 200
     data = response.json()
     assert data["access"] and data["refresh"]
     assert data["access_expires_in"] == 1800
     assert data["user"]["email"] == "responsable.boutique@exemple.ci"
-    assert data["user"]["roles"] == ["RESPONSABLE_BOUTIQUE"]
-    assert "users.manage" not in data["user"]["capabilities"]
-    assert len(data["user"]["capabilities"]) == 20  # tout sauf users.manage et courier.panel
+    assert data["user"]["roles"] == ["ADMIN_GENERAL"]
+    # Administrateur général (rôle fusionné) : tout, sauf l’espace livreur.
+    assert "users.manage" in data["user"]["capabilities"]
+    assert "courier.panel" not in data["user"]["capabilities"]
     assert data["user"]["must_change_password"] is False
     assert response["Cache-Control"] == "no-store"
 
@@ -111,11 +112,11 @@ def test_me_sans_jeton_401(api_client):
 
 @pytest.mark.django_db
 def test_me_avec_jeton_200(api_client, make_staff):
-    make_staff("MARKETING", email="marketing@exemple.ci")
+    make_staff("ADMIN_GENERAL", email="marketing@exemple.ci")
     access = login(api_client, "marketing@exemple.ci").json()["access"]
     response = bearer(api_client, access).get(ME)
     assert response.status_code == 200
-    assert response.json()["roles"] == ["MARKETING"]
+    assert response.json()["roles"] == ["ADMIN_GENERAL"]
     assert "boxes.manage" in response.json()["capabilities"]
 
 

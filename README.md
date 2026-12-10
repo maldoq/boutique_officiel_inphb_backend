@@ -27,7 +27,7 @@ python manage.py runserver 0.0.0.0:8000
 Rôles et premier compte administrateur :
 
 ```bash
-python manage.py setup_roles        # crée les 6 rôles (relançable sans risque)
+python manage.py setup_roles        # crée les 4 rôles (relançable sans risque)
 python manage.py createsuperuser    # premier compte, puis attribuer les rôles dans /django-admin/
 ```
 
@@ -44,9 +44,14 @@ python manage.py load_demo_catalog            # --dry-run pour simuler
 python manage.py load_demo_reviews            # clients et avis de démonstration (DEBUG uniquement)
 ```
 
-Journal d'audit : les opérations sensibles (comptes et rôles, paramètres, et à venir prix, stocks,
-statuts de commande, boxes, QR) sont tracées dans `AuditLog`, consultable en lecture seule dans
-`/django-admin/audit/auditlog/`. Les entrées sont inaltérables et aucune valeur secrète n'y est écrite.
+Rôles : Administrateur général (réunit les anciens rôles Responsable boutique, Marketing et Statistiques
+et audit, dont les comptes sont repris par la migration `accounts.0002`), Catalogue et stocks, Commandes et
+retraits, Livreur.
+
+Traçabilité (qui fait quoi dans l'administration) : connexions, produits, photos, prix, stocks, commandes,
+livraisons, boxes, QR, avis, comptes et paramètres sont tracés dans `AuditLog`. Consultation :
+`GET /api/v1/admin/audit/` (`audit.view` ; filtres `actor`, `module`, `search`, `date_from`, `date_to`),
+réservée aux actions du personnel, et `/django-admin/audit/auditlog/` en lecture seule. Les entrées sont inaltérables et aucune valeur secrète n'y est écrite.
 
 Stock : il ne change que par les services de `apps.inventory` (historique `StockMovement` inaltérable,
 ajustement dans Django Admin via « Ajuster le stock » sur la fiche produit). Vérifier la cohérence
@@ -84,13 +89,17 @@ Admin catalogue et stock (JWT + capacités) : `/api/v1/admin/categories/`, `/api
 `/api/v1/admin/stock/alerts/`. Suppression possible uniquement sans historique (sinon 409
 `resource_in_use` : désactiver).
 
-Boxes et QR codes : gérés dans `/django-admin/boxes/` (création, désactivation, régénération,
+Boxes et QR codes : chaque box a son propre QR, créé avec elle, qui ouvre la boutique ; chaque article
+exposé a le sien, qui ouvre sa fiche. Ils sont gérés dans `/django-admin/boxes/` (création, désactivation, régénération,
 réaffectation, toutes auditées). Un QR imprimé encode `PUBLIC_WEB_BASE_URL/q/<code>` ; le site et
 l'application appellent ensuite `GET /api/v1/qr/{code}/resolve/` (404 `qr_not_found`, 410
 `qr_inactive`). **Avant toute impression**, `PUBLIC_WEB_BASE_URL` doit être le domaine public en https :
 `python manage.py check --deploy` le signale (`core.W001`). Limites de débit réglables
 (`THROTTLE_ANON`, `THROTTLE_QR_RESOLVE`, `THROTTLE_QR_RESOLVE_IP`) : sur le campus, de nombreux
 visiteurs partagent la même IP publique.
+
+En local (`http://localhost:4200`), un QR s'ouvre sur le poste ou avec le scanner de l'application mobile,
+pas avec l'appareil photo d'un téléphone : « localhost » y désigne le téléphone.
 
 Admin boxes et QR (JWT + `boxes.view` / `boxes.manage`) : `/api/v1/admin/boxes/` (+ `{id}/qr-codes/`),
 `/api/v1/admin/qr-codes/` (+ `{id}/deactivate/`, `activate/`, `regenerate/`, `reassign/`, `history/`)
@@ -99,11 +108,12 @@ et `image_svg_url` sont des liens **signés valables 10 min**, utilisables direc
 lien de téléchargement (sans jeton). Un QR inactif ne s'imprime pas (409). Légendes : police
 DejaVu Sans (Docker : `fonts-dejavu-core`) ou Arial, réglable par `QR_CAPTION_FONT`.
 
-Traçabilité : `POST /api/v1/tracking/events/` (`product_view`, `add_to_cart`, `remove_from_cart`,
-`checkout_started`) et `POST /api/v1/tracking/events/batch/` (1 à 20, mobile hors ligne). Le client
-renvoie `source_qr_code` (objet `attribution` de la résolution) ; l'attribution à une box n'est
-appliquée que si **ce visiteur a réellement scanné ce QR** dans les `ATTRIBUTION_WINDOW_DAYS` jours
-(désactivable par `ATTRIBUTION_REQUIRES_SCAN=False`). Journal : `/api/v1/admin/tracking/events/`.
+Mesure des boxes : seuls les scans de QR sont enregistrés, par `GET /api/v1/qr/{code}/resolve/` ; la
+navigation des clients ne l'est pas. Le client renvoie `source_qr_code` (objet `attribution` de la
+résolution) ; une commande n'est attribuée à une box que si **ce visiteur a réellement scanné ce QR** dans
+les `ATTRIBUTION_WINDOW_DAYS` jours (désactivable par `ATTRIBUTION_REQUIRES_SCAN=False`). Le QR d'une box
+vaut pour tout article commandé ensuite. Effacer l'ancien suivi de navigation (définitif, scans conservés) :
+`python manage.py purge_tracking --client-events` (`--dry-run` pour compter d'abord).
 Rétention : planifier chaque jour `python manage.py purge_tracking` (730 jours par défaut,
 `--dry-run` pour simuler).
 
@@ -138,9 +148,12 @@ Statistiques (`analytics.view`) : `GET /api/v1/admin/dashboard/summary/` et
 non annulées ; « CA encaissé » = commandes payées seulement ; un taux non mesurable vaut `null`. Les
 définitions de chaque indicateur sont renvoyées dans `definitions`.
 
-Exports CSV (`analytics.export`, séparateur « ; », UTF-8 avec BOM pour Excel, formules neutralisées,
-chaque export audité `export.*`) : `/api/v1/admin/exports/orders.csv` (+ `orders.view`, mêmes filtres que
-la liste), `box-performance.csv`, `products.csv` (période) et `stock-movements.csv` (+ `stock.view`).
+Exports Excel et CSV (`analytics.export`, chaque export audité `export.*`), au choix par l'extension :
+`.xlsx` (classeur Excel, format par défaut de l'administration : nombres et dates typés, en-tête figé avec
+filtres, texte jamais interprété comme formule) ou `.csv` (séparateur « ; », UTF-8 avec BOM, formules
+neutralisées). Routes : `/api/v1/admin/exports/orders.xlsx|csv` (+ `orders.view`, mêmes filtres que la
+liste), `box-performance.xlsx|csv`, `products.xlsx|csv` (période) et `stock-movements.xlsx|csv`
+(+ `stock.view`).
 
 Comptes clients (facultatifs : l'achat invité reste possible, D04 ; désactivables par
 `CUSTOMER_ACCOUNTS_ENABLED=False`, annoncé dans `features.customer_accounts`) :

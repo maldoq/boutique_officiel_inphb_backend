@@ -50,6 +50,7 @@ def login_staff(*, email: str, password: str, request=None, client_ip: str = "")
         logger.warning("Échec de connexion admin pour %s depuis %s", mask_email(email), client_ip or "?")
         raise InvalidCredentials(INVALID_CREDENTIALS_MESSAGE)
     update_last_login(None, user)
+    emit_sensitive_change(sender=type(user), actor=user, action="user.login", obj=user, request=request)
     return user, issue_tokens(user)
 
 

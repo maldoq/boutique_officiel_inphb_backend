@@ -15,7 +15,7 @@ def superuser_client(client, make_staff):
 
 @pytest.mark.django_db
 def test_liste_et_formulaires_s_affichent(superuser_client, make_staff):
-    user = make_staff("MARKETING")
+    user = make_staff("ADMIN_GENERAL")
     assert superuser_client.get("/django-admin/accounts/user/").status_code == 200
     assert superuser_client.get("/django-admin/accounts/user/add/").status_code == 200
     assert superuser_client.get(f"/django-admin/accounts/user/{user.pk}/change/").status_code == 200
@@ -58,5 +58,5 @@ def test_email_en_double_refuse(superuser_client, make_staff):
 
 @pytest.mark.django_db
 def test_groupes_de_roles_attribuables(superuser_client, make_staff):
-    Group.objects.create(name="MARKETING")
+    Group.objects.create(name="ADMIN_GENERAL")
     assert superuser_client.get("/django-admin/auth/group/").status_code == 200

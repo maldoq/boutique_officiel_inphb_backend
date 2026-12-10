@@ -1,4 +1,4 @@
-"""Tableau de bord, performance des boxes et exports CSV (/api/v1/admin/dashboard/, analytics/, exports/).
+"""Tableau de bord, performance des boxes et exports (/api/v1/admin/dashboard/, analytics/, exports/).
 
 Lecture des statistiques : analytics.view. Exports : analytics.export, plus la capacité de lecture
 des données exportées (orders.view pour les commandes, qui contiennent des données personnelles ;
@@ -27,10 +27,10 @@ from . import exports, selectors
 from .serializers import BoxPerformanceParamsSerializer, PeriodParamsSerializer
 
 TAGS = ["Admin — Statistiques"]
-EXPORT_TAGS = ["Admin — Exports CSV"]
+EXPORT_TAGS = ["Admin — Exports Excel / CSV"]
 READ = {"GET": ANALYTICS_VIEW, "HEAD": ANALYTICS_VIEW, "OPTIONS": ANALYTICS_VIEW}
 EXPORT = {"GET": ANALYTICS_EXPORT, "HEAD": ANALYTICS_EXPORT, "OPTIONS": ANALYTICS_EXPORT}
-CSV_RESPONSE = {(200, "text/csv"): OpenApiTypes.BINARY}
+FILE_RESPONSE = {(200, exports.XLSX_TYPE): OpenApiTypes.BINARY, (200, "text/csv"): OpenApiTypes.BINARY}
 
 
 def _query(name: str, description: str, type_=OpenApiTypes.STR) -> OpenApiParameter:
@@ -83,7 +83,7 @@ class BoxPerformanceView(AdminAPIView):
 
     @extend_schema(
         tags=TAGS,
-        summary="Performance des boxes (scans → visites → paniers → commandes)",
+        summary="Performance des boxes (scans → commandes)",
         parameters=[BoxPerformanceParamsSerializer],
         responses={200: OpenApiTypes.OBJECT},
     )
@@ -92,7 +92,7 @@ class BoxPerformanceView(AdminAPIView):
         return Response(selectors.box_performance(params["period"], params["group_by"], params.get("box")))
 
 
-# --- Exports CSV ------------------------------------------------------------------------------
+# --- Exports Excel / CSV ------------------------------------------------------------------------------
 
 
 class _ExportView(AdminAPIView):
@@ -118,15 +118,15 @@ class OrdersExportView(_ExportView):
         tags=EXPORT_TAGS,
         summary="Commandes (mêmes filtres que la liste admin)",
         parameters=ORDER_EXPORT_PARAMS,
-        responses={**CSV_RESPONSE, 400: OpenApiResponse(description="validation_error")},
+        responses={**FILE_RESPONSE, 400: OpenApiResponse(description="validation_error")},
     )
-    def get(self, request):
+    def get(self, request, fmt="xlsx"):
         queryset = Order.objects.select_related("pickup_point").order_by("-created_at")
         filterset = AdminOrderFilter(request.query_params, queryset=queryset, request=request)
         if not filterset.is_valid():
             raise ValidationError(filterset.errors)
         self.log_export(request)
-        return exports.orders_csv(filterset.qs)
+        return exports.orders_export(filterset.qs, fmt)
 
 
 class BoxPerformanceExportView(_ExportView):
@@ -136,12 +136,12 @@ class BoxPerformanceExportView(_ExportView):
         tags=EXPORT_TAGS,
         summary="Performance des boxes sur la période",
         parameters=[BoxPerformanceParamsSerializer],
-        responses=CSV_RESPONSE,
+        responses=FILE_RESPONSE,
     )
-    def get(self, request):
+    def get(self, request, fmt="xlsx"):
         params = _params(BoxPerformanceParamsSerializer, request)
         self.log_export(request)
-        return exports.box_performance_csv(params["period"], params["group_by"], params.get("box"))
+        return exports.box_performance_export(params["period"], params["group_by"], params.get("box"), fmt)
 
 
 class ProductsExportView(_ExportView):
@@ -149,14 +149,14 @@ class ProductsExportView(_ExportView):
 
     @extend_schema(
         tags=EXPORT_TAGS,
-        summary="Ventes et consultations par produit sur la période",
+        summary="Ventes par produit sur la période",
         parameters=[PeriodParamsSerializer],
-        responses=CSV_RESPONSE,
+        responses=FILE_RESPONSE,
     )
-    def get(self, request):
+    def get(self, request, fmt="xlsx"):
         period = _params(PeriodParamsSerializer, request)["period"]
         self.log_export(request)
-        return exports.products_csv(period)
+        return exports.products_export(period, fmt)
 
 
 class StockMovementsExportView(_ExportView):
@@ -167,13 +167,13 @@ class StockMovementsExportView(_ExportView):
         tags=EXPORT_TAGS,
         summary="Mouvements de stock (filtres du journal des mouvements)",
         parameters=STOCK_EXPORT_PARAMS,
-        responses=CSV_RESPONSE,
+        responses=FILE_RESPONSE,
     )
-    def get(self, request):
+    def get(self, request, fmt="xlsx"):
         filterset = StockMovementFilter(
             request.query_params, queryset=StockMovement.objects.all(), request=request
         )
         if not filterset.is_valid():
             raise ValidationError(filterset.errors)
         self.log_export(request)
-        return exports.stock_movements_csv(filterset.qs)
+        return exports.stock_movements_export(filterset.qs, fmt)

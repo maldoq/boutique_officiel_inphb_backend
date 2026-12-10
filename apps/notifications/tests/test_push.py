@@ -56,8 +56,8 @@ def test_abonnement_et_statut(manager):
 
 
 def test_tout_le_personnel_peut_s_abonner_mais_pas_un_anonyme(admin_api_client, api_client):
-    marketing = admin_api_client("MARKETING")
-    assert marketing.get("/api/v1/admin/notifications/push/").json()["receives_stock_alerts"] is False
+    courier = admin_api_client("LIVREUR")
+    assert courier.get("/api/v1/admin/notifications/push/").json()["receives_stock_alerts"] is False
     assert api_client.get("/api/v1/admin/notifications/push/").status_code == 401
 
 
